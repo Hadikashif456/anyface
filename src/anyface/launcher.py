@@ -15,7 +15,7 @@ from anyface.spec import UnsupportedTypeError
 USAGE = "\n".join(
     [
         "usage: anyface TARGET [ARGS...]",
-        "       anyface TARGET --web | --api | --mcp [--host HOST] [--port PORT] [--token-env NAME]",
+        "       anyface TARGET --web | --api | --web --api | --mcp [--host HOST] [--port PORT] [--token-env NAME]",
         "",
         "Turn functions in an existing file or module into a CLI, web form, REST API or MCP tool,",
         "without changing their code.",

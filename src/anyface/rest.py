@@ -28,7 +28,8 @@ def create_api(specs: list[FunctionSpec], title: str, bind_host: str = "127.0.0.
 
     @api.get("/", include_in_schema=False)
     def home() -> RedirectResponse:
-        return RedirectResponse("/docs")
+        # Relative, so it also lands on /api/docs when the API shares a port with the web form.
+        return RedirectResponse("docs")
 
     dependencies = [Depends(token_check(token))] if token else []
     for spec in specs:

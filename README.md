@@ -72,6 +72,7 @@ if __name__ == "__main__":
 python app.py photo.jpg --width 400 --grayscale   # command line
 python app.py --web                               # web form in the browser
 python app.py --api                               # REST API, docs at /docs
+python app.py --web --api                         # both on one port, API under /api
 python app.py --mcp                               # MCP server for AI assistants
 ```
 
@@ -129,6 +130,8 @@ ruff check .
 | `--mcp` | An MCP server over stdio, for Claude, Cursor and other MCP clients. |
 
 `--web` and `--api` also accept `--host` and `--port`. The default is `127.0.0.1:8000`.
+
+Use both flags, `--web --api`, to serve the form and the API from one process on one port. The form stays at `/` and the API moves under `/api`, with its docs at `/api/docs`.
 
 ### No-code mode
 
@@ -270,7 +273,7 @@ Gradio and Streamlit are the better choice for a custom-designed app. anyface is
 No. `@anyface` registers the function and returns it unchanged.
 
 **Can the web form and the API run at the same time?**
-Yes. Start two processes on different ports, for example `--web --port 8000` and `--api --port 8001`.
+Yes. `python app.py --web --api` serves the form at `/` and the API at `/api` on the same port. `--token-env` protects both, and the API still expects the `Authorization: Bearer` header.
 
 **Port 8000 fails on Windows.**
 Windows sometimes reserves that port range. anyface reports this clearly. Choose another port with `--port 8080`.
@@ -285,7 +288,7 @@ Yes, with `--token-env` and behind a TLS proxy, or on a VPN. See [Requiring a to
 
 - [ ] Pydantic models and dataclasses as parameters
 - [ ] Progress reporting for long-running functions in the web form
-- [ ] Serving `--web` and `--api` from one process
+- [x] Serving `--web` and `--api` from one process
 - [x] Optional token authentication for servers on public addresses
 
 Suggestions are welcome in [Issues][issues-link].
