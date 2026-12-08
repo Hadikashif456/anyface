@@ -46,7 +46,11 @@ class App:
 
         options = parse_server_options(argv, prog)
         token = read_token(options.token_env) if options.token_env else None
-        if options.web:
+        if options.web and options.api:
+            from anyface.combined import serve_web_and_api
+
+            serve_web_and_api(specs, title, options.host, options.port, token)
+        elif options.web:
             from anyface.web import serve_web
 
             serve_web(specs, title, options.host, options.port, token)
@@ -63,10 +67,9 @@ class App:
 
 def parse_server_options(argv: list[str], prog: str) -> argparse.Namespace:
     parser = argparse.ArgumentParser(prog=prog, description="Serve the registered functions.")
-    mode = parser.add_mutually_exclusive_group(required=True)
-    mode.add_argument("--web", action="store_true", help="open a web form in the browser")
-    mode.add_argument("--api", action="store_true", help="serve a REST API with OpenAPI docs")
-    mode.add_argument("--mcp", action="store_true", help="serve an MCP server over stdio")
+    parser.add_argument("--web", action="store_true", help="open a web form in the browser")
+    parser.add_argument("--api", action="store_true", help="serve a REST API with OpenAPI docs (under /api with --web)")
+    parser.add_argument("--mcp", action="store_true", help="serve an MCP server over stdio")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8000)
     parser.add_argument(
@@ -77,6 +80,8 @@ def parse_server_options(argv: list[str], prog: str) -> argparse.Namespace:
         help=f"require the token stored in environment variable NAME (default {DEFAULT_TOKEN_ENV})",
     )
     options = parser.parse_args(argv)
+    if options.mcp and (options.web or options.api):
+        parser.error("--mcp runs on its own; --web and --api can be combined.")
     if options.mcp and options.token_env:
         parser.error("--token-env protects --web and --api; an MCP server over stdio is already private.")
     return options

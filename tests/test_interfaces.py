@@ -215,6 +215,35 @@ def test_rest_api_validates_and_runs():
     assert client.post("/shout", content='{"text": "hi"}', headers={"Content-Type": "text/plain"}).status_code == 422
 
 
+def test_web_and_api_share_one_port():
+    from fastapi.testclient import TestClient
+
+    from anyface.combined import create_combined_app
+    from anyface.rest import create_api
+
+    specs = list(make_app().specs.values())
+    with closing(WebApp(specs, "Tools", token=TOKEN)) as web:
+        app = create_combined_app(web, create_api(specs, "Tools", token=TOKEN))
+        client = TestClient(app, base_url="http://localhost", follow_redirects=False)
+        bearer = {"Authorization": f"Bearer {TOKEN}"}
+
+        assert client.get("/").headers["location"] == "/login"
+        form = client.get("/run/shout", headers=bearer)
+        assert 'action="/run/shout"' in form.text and "Content-Security-Policy" in form.headers
+        posted = client.post("/run/shout", data={"text": "hi", "times": "2"}, headers=bearer)
+        assert "HI HI" in posted.text
+        cross_site = {**bearer, "Origin": "https://evil.example"}
+        assert client.post("/run/shout", data={"text": "hi"}, headers=cross_site).status_code == 403
+
+        assert client.post("/api/shout", json={"text": "hi"}).status_code == 401
+        assert client.post("/api/shout", json={"text": "hi"}, headers=bearer).json() == {"result": "HI"}
+        assert client.get("/api").headers["location"] == "/api/docs"
+        assert client.get("/api/").headers["location"] == "docs"
+        assert client.get("/api/openapi.json").json()["paths"].keys() == {"/shout", "/line_count"}
+        assert client.get("/api/shout", headers={"Host": "evil.example"}).status_code == 400
+        assert client.get("/", headers={"Host": "evil.example"}).status_code == 400
+
+
 def test_mcp_server_lists_and_calls_tools():
     from anyface.mcp_server import create_mcp
 
