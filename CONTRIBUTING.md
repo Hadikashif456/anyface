@@ -11,6 +11,7 @@ git clone https://github.com/Tejo0507/anyface
 cd anyface
 python -m venv .venv
 .venv/bin/pip install -e ".[dev]"        # Windows: .venv\Scripts\pip install -e ".[dev]"
+.venv/bin/pre-commit install             # Windows: .venv\Scripts\pre-commit install
 ```
 
 ## Branches and commits
