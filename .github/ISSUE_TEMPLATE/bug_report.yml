@@ -24,6 +24,6 @@ body:
     id: versions
     attributes:
       label: Versions
-      placeholder: anyface 0.1.0, Python 3.12, Windows 11
+      placeholder: anyface 0.2.0, Python 3.12, Windows 11
     validations:
       required: true

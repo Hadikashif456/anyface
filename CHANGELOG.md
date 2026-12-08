@@ -4,9 +4,11 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-09
+
 ### Added
 - `--token-env [NAME]` requires a token, read from an environment variable (`ANYFACE_TOKEN` by default), before `--web` or `--api` runs anything. The web form gets a login page with an `HttpOnly`, `SameSite=Strict` session cookie, and the REST API takes `Authorization: Bearer <token>`, with an Authorize button in `/docs`.
-- `datetime.date` and `datetime.datetime` parameters work in the CLI, web form, REST API and MCP tools.
+- `datetime.date` and `datetime.datetime` parameters work in the CLI, web form, REST API and MCP tools. Thanks to @HashniKavindhya (#26).
 - `--web --api` serves the web form and the REST API from one process on one port, with the API under `/api` and its docs at `/api/docs`.
 
 ### Changed
@@ -36,5 +38,6 @@ The first public release, published on PyPI as `anyface-py` (`pip install anyfac
 - The web form rejects cross-site submissions, limits upload size, and sends strict security headers.
 - A warning is printed when a server listens on a non-local address.
 
-[Unreleased]: https://github.com/Tejo0507/anyface/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/Tejo0507/anyface/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/Tejo0507/anyface/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/Tejo0507/anyface/releases/tag/v0.1.0
