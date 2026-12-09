@@ -463,6 +463,11 @@ def test_web_result_commands_follow_the_mode():
         posted = web.handle_post("/run/shout", "application/x-www-form-urlencoded", form).body.decode()
         assert '-H "Authorization: Bearer $ANYFACE_TOKEN"' in unescape(posted) and TOKEN not in posted
 
+    api_url = "http://127.0.0.1:8000/api"
+    with closing(WebApp(specs, "Tools", token=TOKEN, api_url=api_url, token_env="MY_SECRET")) as web:
+        posted = unescape(web.handle_post("/run/shout", "application/x-www-form-urlencoded", form).body.decode())
+        assert '-H "Authorization: Bearer $MY_SECRET"' in posted and "ANYFACE_TOKEN" not in posted
+
     with closing(WebApp(specs, "Tools")) as web:
         plain = web.handle_post("/run/shout", "application/x-www-form-urlencoded", form).body.decode()
         assert "Run it again" not in plain

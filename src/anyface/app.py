@@ -53,7 +53,7 @@ class App:
         if options.web and options.api:
             from anyface.combined import serve_web_and_api
 
-            serve_web_and_api(specs, title, options.host, options.port, token, command)
+            serve_web_and_api(specs, title, options.host, options.port, token, command, options.token_env)
         elif options.web:
             from anyface.web import serve_web
 

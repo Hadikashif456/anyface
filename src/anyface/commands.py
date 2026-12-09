@@ -7,7 +7,6 @@ from typing import Any
 from urllib.parse import quote
 
 from anyface.output import to_jsonable
-from anyface.security import DEFAULT_TOKEN_ENV
 from anyface.spec import FunctionSpec, choice_label
 
 
@@ -38,14 +37,14 @@ def cli_command(prefix: Sequence[str], spec: FunctionSpec, values: dict[str, Any
     return shlex.join([*command, *options, *positionals])
 
 
-def curl_command(api_url: str, spec: FunctionSpec, values: dict[str, Any], with_token: bool) -> str:
+def curl_command(api_url: str, spec: FunctionSpec, values: dict[str, Any], token_env: str | None = None) -> str:
     body = json.dumps(to_jsonable(values))
     command = shlex.join(
         ["curl", "-X", "POST", f"{api_url}/{quote(spec.name)}", "-H", "Content-Type: application/json"]
     )
-    if with_token:
+    if token_env:
         # Double quotes so the shell fills in the variable; the real token never appears in the page.
-        command += f' -H "Authorization: Bearer ${DEFAULT_TOKEN_ENV}"'
+        command += f' -H "Authorization: Bearer ${token_env}"'
     return f"{command} -d {shlex.quote(body)}"
 
 

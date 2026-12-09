@@ -22,6 +22,7 @@ from urllib.parse import parse_qs, quote, unquote
 from anyface.commands import cli_command, curl_command
 from anyface.output import to_text
 from anyface.security import (
+    DEFAULT_TOKEN_ENV,
     bearer_token,
     is_same_origin,
     is_trusted_host,
@@ -69,12 +70,15 @@ class WebApp:
         token: str | None = None,
         command: Sequence[str] | None = None,
         api_url: str | None = None,
+        token_env: str | None = None,
     ) -> None:
         self.specs = {spec.name: spec for spec in specs}
         self.title = title
         # How to run the same call outside the browser; each line is shown only when it is set.
         self.command = list(command) if command else None
         self.api_url = api_url
+        # The variable the token came from, so the curl line can read it instead of showing it.
+        self.token_env = (token_env or DEFAULT_TOKEN_ENV) if token else None
         self.allowed_hosts = trusted_hosts(bind_host)
         self.token = token
         self.session = session_value(token) if token else None
@@ -210,7 +214,7 @@ class WebApp:
             line = cli_command(self.command, spec, values, subcommand=len(self.specs) > 1)
             parts.append(f"<p>Command line</p><pre>{escape(line)}</pre>")
         if self.api_url:
-            line = curl_command(self.api_url, spec, values, with_token=self.token is not None)
+            line = curl_command(self.api_url, spec, values, self.token_env)
             parts.append(f"<p>REST API</p><pre>{escape(line)}</pre>")
         if not parts:
             return ""

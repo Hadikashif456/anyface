@@ -105,6 +105,7 @@ def serve_web_and_api(
     port: int,
     token: str | None = None,
     command: Sequence[str] | None = None,
+    token_env: str | None = None,
 ) -> None:
     try:
         import uvicorn
@@ -112,7 +113,7 @@ def serve_web_and_api(
         raise SystemExit(INSTALL_HINT) from error
 
     api_url = local_url(host, port) + API_PREFIX
-    web = WebApp(specs, title, bind_host=host, token=token, command=command, api_url=api_url)
+    web = WebApp(specs, title, bind_host=host, token=token, command=command, api_url=api_url, token_env=token_env)
     app = create_combined_app(web, create_api(specs, title, bind_host=host, token=token))
     warn_if_public(host, "server for the web form and REST API", protected=token is not None)
     address = f"http://{display_host(host)}:{port}"
