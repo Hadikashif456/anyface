@@ -150,3 +150,42 @@ def test_async_functions_are_awaited():
         return number * 2
 
     assert build_spec(double).call({"number": 21}) == 42
+
+
+def test_help_text_comes_from_field_description_and_doc():
+    pydantic = pytest.importorskip("pydantic")
+    typing_extensions = pytest.importorskip("typing_extensions")
+
+    def resize(
+        width: Annotated[int, pydantic.Field(description="Width in pixels.")],
+        quality: Annotated[int, typing_extensions.Doc("JPEG quality from 1 to 100.")] = 85,
+    ):
+        pass
+
+    assert [param.help for param in build_spec(resize).params] == [
+        "Width in pixels.",
+        "JPEG quality from 1 to 100.",
+    ]
+
+
+def test_a_plain_string_wins_over_other_help_text():
+    class Described:
+        description = "From the object."
+
+    class Documented:
+        documentation = "From the documentation."
+
+    def resize(
+        width: Annotated[int, Described(), "From the string."],
+        height: Annotated[int, Documented(), "Also the string."],
+        depth: Annotated[int, Described()],
+        colors: Annotated[int, Documented()],
+    ):
+        pass
+
+    assert [param.help for param in build_spec(resize).params] == [
+        "From the string.",
+        "Also the string.",
+        "From the object.",
+        "From the documentation.",
+    ]
