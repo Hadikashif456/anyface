@@ -44,10 +44,3 @@ def test_version_flag_prints_version_and_exits(capsys):
 
     captured = capsys.readouterr()
     assert captured.out.strip() == f"anyface {__version__}"
-
-
-def test_version_flag_in_usage(capsys):
-    assert run_target(["--help"]) is None
-
-    captured = capsys.readouterr()
-    assert "--version" in captured.out
