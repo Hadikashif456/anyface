@@ -209,6 +209,7 @@ app.run(["--web", "--port", "9000"])
 | `Path` | file path | file upload | string path |
 | `datetime.date` | `2026-12-08` | date picker | string (`date`) |
 | `datetime.datetime` | `2026-12-08T14:30:00Z` | local date and time picker | string (`date-time`) |
+| `Decimal`, `UUID` | value | text box | string |
 | `Literal["a", "b"]` or an `Enum` | one of the choices | dropdown | enum |
 | `list[str]`, `list[int]`, `list[float]` | several values | one item per line | array |
 | `list[Path]` | several paths | multi-file upload | array of paths |
