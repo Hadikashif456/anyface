@@ -1,3 +1,4 @@
+from anyface import __version__
 from anyface.launcher import main, run_target, split_target
 
 SCRIPT = "\n".join(
@@ -36,3 +37,17 @@ def test_runs_functions_from_an_unchanged_script(tmp_path, capsys):
     assert "hello Tejo" in captured.out
     assert "skipping needs_dict()" in captured.err
     assert "_private" not in captured.err
+
+
+def test_version_flag_prints_version_and_exits(capsys):
+    assert run_target(["--version"]) is None
+
+    captured = capsys.readouterr()
+    assert captured.out.strip() == f"anyface {__version__}"
+
+
+def test_version_flag_in_usage(capsys):
+    assert run_target(["--help"]) is None
+
+    captured = capsys.readouterr()
+    assert "--version" in captured.out

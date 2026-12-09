@@ -9,6 +9,7 @@ from pathlib import Path
 from types import ModuleType
 from typing import Any
 
+from anyface import __version__
 from anyface.app import App
 from anyface.spec import UnsupportedTypeError
 
@@ -16,6 +17,7 @@ USAGE = "\n".join(
     [
         "usage: anyface TARGET [ARGS...]",
         "       anyface TARGET --web | --api | --web --api | --mcp [--host HOST] [--port PORT] [--token-env NAME]",
+        "       anyface --version",
         "",
         "Turn functions in an existing file or module into a CLI, web form, REST API or MCP tool,",
         "without changing their code.",
@@ -24,6 +26,10 @@ USAGE = "\n".join(
         "  script.py               every public function defined in the file",
         "  script.py:name          one function (use name1,name2 for several)",
         "  package.module:name     a function from an importable module",
+        "",
+        "options:",
+        "  -h, --help            show this help message and exit",
+        "  --version             show the version and exit",
         "",
         "examples:",
         "  anyface tools.py --web",
@@ -41,6 +47,10 @@ def main(argv: Sequence[str] | None = None) -> None:
 def run_target(argv: list[str]) -> Any:
     if not argv or argv[0] in ("-h", "--help"):
         print(USAGE)
+        return None
+
+    if argv[0] == "--version":
+        print(f"anyface {__version__}")
         return None
 
     target, rest = argv[0], argv[1:]
