@@ -35,7 +35,7 @@ dependencies = []
 api = ["fastapi>=0.110", "uvicorn>=0.29"]
 mcp = ["mcp>=1.2"]
 all = ["anyface-py[api,mcp]"]
-dev = ["anyface-py[all]", "pytest>=8", "httpx>=0.27", "ruff>=0.6"]
+dev = ["anyface-py[all]", "pytest>=8", "httpx>=0.27", "ruff>=0.6", "pre-commit>=4"]
 
 [project.scripts]
 anyface = "anyface.launcher:main"
