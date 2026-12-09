@@ -6,7 +6,7 @@ from pydantic import BeforeValidator, Field
 from anyface.output import to_jsonable
 from anyface.spec import FunctionSpec, Param
 
-JSON_TYPES = {"str": str, "int": int, "float": float, "bool": bool, "path": str}
+JSON_TYPES = {"str": str, "int": int, "float": float, "bool": bool, "path": str, "decimal": str, "uuid": str}
 
 
 def json_type(param: Param) -> Any:
@@ -27,7 +27,7 @@ def json_default(param: Param) -> Any:
         return ...
     if param.kind in ("date", "datetime"):
         return param.default
-    # Defaults go into the JSON schema as they are, so Path and Enum values become plain strings.
+    # Defaults go into the JSON schema as they are, so Path, Decimal, UUID and Enum values become plain strings.
     return to_jsonable(param.default)
 
 
