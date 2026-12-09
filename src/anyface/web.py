@@ -250,44 +250,47 @@ def is_file_input(param: Param) -> bool:
 def render_field(param: Param, fields: Fields, error: str | None, submitted: bool = False) -> str:
     label = escape(title_case(param.name))
     marker = ' <span class="required">*</span>' if param.required and param.kind != "bool" else ""
-    help_html = f'<p class="help">{escape(param.help)}</p>' if param.help else ""
-    error_html = f'<p class="field-error">{escape(error)}</p>' if error else ""
     name = escape(param.name)
+    help_html = f'<p class="help" id="{name}-help">{escape(param.help)}</p>' if param.help else ""
+    error_html = f'<p class="field-error" id="{name}-error">{escape(error)}</p>' if error else ""
+    description_ids = [ident for ident, exists in ((f"{name}-help", param.help), (f"{name}-error", error)) if exists]
+    accessibility = f' aria-describedby="{" ".join(description_ids)}"' if description_ids else ""
+    if error:
+        accessibility += ' aria-invalid="true"'
 
     if param.kind == "bool":
         checked = param.name in fields if submitted else param.default is True
-        control = f'<input type="checkbox" id="{name}" name="{name}"{" checked" if checked else ""}>'
+        control = f'<input type="checkbox" id="{name}" name="{name}"{accessibility}{" checked" if checked else ""}>'
         return f'<div class="field checkbox"><label for="{name}">{control} {label}</label>{help_html}{error_html}</div>'
 
-    control = render_control(param, current_text(param, fields))
+    control = render_control(param, current_text(param, fields), accessibility)
     return f'<div class="field"><label for="{name}">{label}{marker}</label>{help_html}{control}{error_html}</div>'
 
 
-def render_control(param: Param, text: str) -> str:
+def render_control(param: Param, text: str, accessibility: str = "") -> str:
     name = escape(param.name)
+    attrs = f'id="{name}" name="{name}"{accessibility}'
     required = " required" if param.required else ""
 
     if is_file_input(param):
         multiple = " multiple" if param.kind == "list" else ""
-        return f'<input type="file" id="{name}" name="{name}"{multiple}{required}>'
+        return f'<input type="file" {attrs}{multiple}{required}>'
     if param.kind == "choice":
         blank = "" if param.required or param.default is not None else '<option value="">(none)</option>'
         options = "".join(
             f"<option{' selected' if label == text else ''}>{escape(label)}</option>" for label in param.choice_labels
         )
-        return f'<select id="{name}" name="{name}">{blank}{options}</select>'
+        return f"<select {attrs}>{blank}{options}</select>"
     if param.kind == "list":
-        return (
-            f'<textarea id="{name}" name="{name}" placeholder="One item per line"{required}>{escape(text)}</textarea>'
-        )
+        return f'<textarea {attrs} placeholder="One item per line"{required}>{escape(text)}</textarea>'
     if param.kind in ("int", "float"):
         step = "1" if param.kind == "int" else "any"
-        return f'<input type="number" step="{step}" id="{name}" name="{name}" value="{escape(text)}"{required}>'
+        return f'<input type="number" step="{step}" {attrs} value="{escape(text)}"{required}>'
     if param.kind == "date":
-        return f'<input type="date" id="{name}" name="{name}" value="{escape(text)}"{required}>'
+        return f'<input type="date" {attrs} value="{escape(text)}"{required}>'
     if param.kind == "datetime":
-        return f'<input type="datetime-local" step="any" id="{name}" name="{name}" value="{escape(text)}"{required}>'
-    return f'<input type="text" id="{name}" name="{name}" value="{escape(text)}"{required}>'
+        return f'<input type="datetime-local" step="any" {attrs} value="{escape(text)}"{required}>'
+    return f'<input type="text" {attrs} value="{escape(text)}"{required}>'
 
 
 def current_text(param: Param, fields: Fields) -> str:
@@ -321,12 +324,14 @@ def message_page(status: int, title: str, message: str) -> Response:
 
 
 def login_page(error: str = "", status: int = 200) -> Response:
-    error_html = f'<p class="field-error">{escape(error)}</p>' if error else ""
+    error_html = f'<p class="field-error" id="token-error">{escape(error)}</p>' if error else ""
+    accessibility = ' aria-describedby="token-error" aria-invalid="true"' if error else ""
     body = (
         "<h1>Log in</h1><p>This server asks for a token before it runs anything.</p>"
         '<form class="card" method="post" action="/login">'
         '<div class="field"><label for="token">Token</label>'
-        '<input type="password" id="token" name="token" autocomplete="current-password" required autofocus>'
+        f'<input type="password" id="token" name="token"{accessibility}'
+        ' autocomplete="current-password" required autofocus>'
         f'{error_html}</div><button type="submit">Log in</button></form>'
     )
     return page("Log in", body, status=status)
