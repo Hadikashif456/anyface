@@ -73,6 +73,7 @@ python app.py photo.jpg --width 400 --grayscale   # command line
 python app.py --web                               # web form in the browser
 python app.py --api                               # REST API, docs at /docs
 python app.py --web --api                         # both on one port, API under /api
+python app.py --web --reload                      # restart the server when the script changes
 python app.py --mcp                               # MCP server for AI assistants
 ```
 
@@ -134,6 +135,8 @@ ruff check .
 Use both flags, `--web --api`, to serve the form and the API from one process on one port. The form stays at `/` and the API moves under `/api`, with its docs at `/api/docs`.
 
 Under each result, the web form shows the same call as a command line, and as a `curl` request when the API is served too, so a run that worked in the browser can go straight into a script. With `--token-env`, the `curl` line reads the token from `$ANYFACE_TOKEN` and never shows it. Runs that uploaded a file skip both lines, because the file only exists on the server.
+
+Add `--reload` to `--web`, `--api` or both while you are building a tool. The server restarts on the same host, port and token whenever the script, or a `.py` file next to it, is saved. A save with a syntax error prints the error and waits for the next save instead of exiting. `--reload` does not work with `--mcp`, because MCP clients start and restart a stdio server themselves.
 
 ### No-code mode
 
