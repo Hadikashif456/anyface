@@ -9,12 +9,14 @@ import typing
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, datetime
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
+from uuid import UUID
 
 EMPTY = inspect.Parameter.empty
 
-SIMPLE_KINDS = {str: "str", int: "int", float: "float", bool: "bool", Path: "path", datetime: "datetime", date: "date"}
+SIMPLE_KINDS = {str: "str", int: "int", float: "float", bool: "bool", Path: "path", datetime: "datetime", date: "date", Decimal: "decimal", UUID: "uuid"}
 LIST_ITEM_KINDS = {"str", "int", "float", "path"}
 
 TRUE_WORDS = {"true", "yes", "y", "1", "on"}
@@ -191,6 +193,10 @@ def convert_value(value: Any, kind: str, name: str, choices: tuple[Any, ...] = (
             return to_datetime(value)
         if kind == "date":
             return to_date(value)
+        if kind == "decimal":
+            return to_decimal(value)
+        if kind == "uuid":
+            return to_uuid(value)
         return str(value)
     except (TypeError, ValueError) as error:
         raise ConversionError(f"{name}: {error}") from None
@@ -217,6 +223,29 @@ def to_date(value: Any) -> date:
     if not isinstance(value, str):
         raise TypeError(f"expected an ISO 8601 date, got {value!r}")
     return date.fromisoformat(value)
+
+
+def to_decimal(value: Any) -> Decimal:
+    if isinstance(value, Decimal):
+        number = value
+    elif isinstance(value, bool) or not isinstance(value, (str, int, float)):
+        raise TypeError(f"expected a decimal number, got {value!r}")
+    else:
+        try:
+            number = Decimal(str(value))
+        except InvalidOperation:
+            raise ValueError(f"'{value}' is not a valid decimal number") from None
+    if not number.is_finite():
+        raise ValueError(f"'{value}' is not a finite decimal number")
+    return number
+
+
+def to_uuid(value: Any) -> UUID:
+    if isinstance(value, UUID):
+        return value
+    if not isinstance(value, str):
+        raise TypeError(f"expected a UUID string, got {value!r}")
+    return UUID(value)
 
 
 def pick_choice(value: Any, choices: tuple[Any, ...]) -> Any:
