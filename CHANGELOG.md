@@ -7,6 +7,9 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ### Added
 - `GET /health` (and `HEAD`) on the web form and the REST API returns `{"status": "ok"}` for Docker, Kubernetes and load balancer checks. It works with or without a token and never calls a user function. Thanks to @Furox-Art (#37).
 
+### Fixed
+- Web form fields now link their help text and validation errors for screen readers.
+
 ## [0.2.0] - 2026-12-09
 
 ### Added
