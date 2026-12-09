@@ -31,6 +31,10 @@ def create_api(specs: list[FunctionSpec], title: str, bind_host: str = "127.0.0.
         # Relative, so it also lands on /api/docs when the API shares a port with the web form.
         return RedirectResponse("docs")
 
+    @api.api_route("/health", methods=["GET", "HEAD"], include_in_schema=False)
+    def health() -> JSONResponse:
+        return JSONResponse({"status": "ok"})
+
     dependencies = [Depends(token_check(token))] if token else []
     for spec in specs:
         add_route(api, spec, show_errors=is_local(bind_host), dependencies=dependencies)

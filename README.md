@@ -155,6 +155,8 @@ curl -X POST http://127.0.0.1:8000/resize \
 # {"result": "photo-400px.jpg"}
 ```
 
+Both the web form and the REST API serve `GET /health` for Docker, Kubernetes and load balancer checks. It returns `{"status": "ok"}` with status 200, works with or without a token, and does not call any user function.
+
 ### Connecting an MCP client
 
 For Claude Desktop, add the server to `claude_desktop_config.json`, using absolute paths:
