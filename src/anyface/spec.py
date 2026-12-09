@@ -124,7 +124,12 @@ def split_annotated(annotation: Any) -> tuple[Any, str]:
         return annotation, ""
     base, *metadata = typing.get_args(annotation)
     help_text = " ".join(item for item in metadata if isinstance(item, str))
-    return base, help_text
+    if help_text:
+        return base, help_text
+    # No plain string: take the text from objects that carry one, such as
+    # pydantic's Field(description=...) or typing_extensions.Doc(...), without importing them.
+    described = (getattr(item, "description", None) or getattr(item, "documentation", None) for item in metadata)
+    return base, " ".join(text for text in described if isinstance(text, str) and text)
 
 
 def split_optional(annotation: Any) -> tuple[Any, bool]:

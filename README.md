@@ -226,6 +226,8 @@ Write help text with `Annotated`:
 def resize(width: Annotated[int, "New width in pixels."] = 800): ...
 ```
 
+`Annotated[int, Field(description="...")]` from pydantic and `Annotated[int, Doc("...")]` from `typing_extensions` work too, and a plain string wins if a parameter has both.
+
 Or keep the docstrings you already have. Google and NumPy styles both work. The first paragraph becomes the function's description, and the `Args:` or `Parameters` section gives each parameter its help text.
 
 ## `6` [Security](#6-security)
