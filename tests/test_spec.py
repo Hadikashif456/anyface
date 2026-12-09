@@ -1,6 +1,8 @@
 from datetime import date, datetime, timedelta, timezone
+from decimal import Decimal
 from enum import Enum
 from pathlib import Path
+from uuid import UUID
 from typing import Annotated, Literal, Optional
 
 import pytest
@@ -103,6 +105,32 @@ def test_datetime_fractional_seconds(fraction, suffix, microsecond, offset):
     value = convert_value(f"2026-12-08T14:30:15.{fraction}{suffix}", "datetime", "starts_at")
     assert value.replace(tzinfo=None) == datetime(2026, 12, 8, 14, 30, 15, microsecond)
     assert value.utcoffset() == offset
+
+
+def test_decimal_and_uuid_parameters():
+    def charge(amount: Decimal, order_id: UUID) -> str:
+        return f"{amount} {order_id}"
+
+    params = {param.name: param for param in build_spec(charge).params}
+
+    assert params["amount"].kind == "decimal"
+    assert params["order_id"].kind == "uuid"
+    assert params["amount"].convert("19.99") == Decimal("19.99")
+    assert params["amount"].convert(0.1) == Decimal("0.1")
+
+    order_id = UUID("12345678-1234-5678-1234-567812345678")
+    assert params["order_id"].convert(str(order_id)) == order_id
+
+    with pytest.raises(ConversionError, match="amount"):
+        params["amount"].convert("lots")
+    with pytest.raises(ConversionError, match="amount"):
+        params["amount"].convert("NaN")
+    with pytest.raises(ConversionError, match="amount"):
+        params["amount"].convert("Infinity")
+    with pytest.raises(ConversionError, match="order_id"):
+        params["order_id"].convert("not-a-uuid")
+    with pytest.raises(ConversionError, match="order_id"):
+        params["order_id"].convert(123)
 
 
 def test_help_text_comes_from_google_and_numpy_docstrings():
