@@ -5,6 +5,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ## [Unreleased]
 
 ### Added
+- `--reload` restarts `--web`, `--api` or both whenever the script, or a `.py` file next to it, is saved. A save with a syntax error prints the error and waits for the next save. Thanks to @mrigankad (#50).
 - Each web form result shows the same call as a command line, and as a `curl` request with `--web --api`, so a run that worked in the browser can go straight into a script. The token is read from its environment variable and never shown. Thanks to @mrigankad (#48).
 - `--version` prints the version from `anyface.__version__` and exits. Thanks to @interset-wq (#47).
 - `GET /health` (and `HEAD`) on the web form and the REST API returns `{"status": "ok"}` for Docker, Kubernetes and load balancer checks. It works with or without a token and never calls a user function. Thanks to @Furox-Art (#37).
