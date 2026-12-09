@@ -73,7 +73,7 @@ def run_target(argv: list[str]) -> Any:
         if not app.specs:
             raise SystemExit(f"anyface: no usable functions found in '{source}'.")
 
-    return app.run(rest, prog=f"anyface {target}")
+    return app.run(rest, prog=f"anyface {target}", command=["anyface", target])
 
 
 def split_target(target: str) -> tuple[str, list[str]]:

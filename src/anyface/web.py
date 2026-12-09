@@ -7,7 +7,7 @@ import mimetypes
 import secrets
 import tempfile
 import traceback
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from email.parser import BytesParser
 from html import escape
@@ -19,6 +19,7 @@ from string import Template
 from typing import Any
 from urllib.parse import parse_qs, quote, unquote
 
+from anyface.commands import cli_command, curl_command
 from anyface.output import to_text
 from anyface.security import (
     bearer_token,
@@ -61,10 +62,19 @@ class Response:
 
 class WebApp:
     def __init__(
-        self, specs: list[FunctionSpec], title: str, bind_host: str = "127.0.0.1", token: str | None = None
+        self,
+        specs: list[FunctionSpec],
+        title: str,
+        bind_host: str = "127.0.0.1",
+        token: str | None = None,
+        command: Sequence[str] | None = None,
+        api_url: str | None = None,
     ) -> None:
         self.specs = {spec.name: spec for spec in specs}
         self.title = title
+        # How to run the same call outside the browser; each line is shown only when it is set.
+        self.command = list(command) if command else None
+        self.api_url = api_url
         self.allowed_hosts = trusted_hosts(bind_host)
         self.token = token
         self.session = session_value(token) if token else None
@@ -143,7 +153,7 @@ class WebApp:
             traceback.print_exc()
             message = f"{type(error).__name__}: {error}"
             return self.form_page(spec, fields, result_html=error_box(message))
-        return self.form_page(spec, fields, result_html=self.result_box(result))
+        return self.form_page(spec, fields, result_html=self.result_box(result, self.commands_html(spec, values)))
 
     def collect_values(self, spec: FunctionSpec, fields: Fields, files: Files) -> tuple[dict[str, Any], dict[str, str]]:
         values: dict[str, Any] = {}
@@ -191,7 +201,22 @@ class WebApp:
         target.write_bytes(content)
         return target
 
-    def result_box(self, result: Any) -> str:
+    def commands_html(self, spec: FunctionSpec, values: dict[str, Any]) -> str:
+        # An uploaded file only exists on this server, so neither command could repeat the call.
+        if any(is_file_input(param) and values.get(param.name) is not None for param in spec.params):
+            return ""
+        parts = []
+        if self.command:
+            line = cli_command(self.command, spec, values, subcommand=len(self.specs) > 1)
+            parts.append(f"<p>Command line</p><pre>{escape(line)}</pre>")
+        if self.api_url:
+            line = curl_command(self.api_url, spec, values, with_token=self.token is not None)
+            parts.append(f"<p>REST API</p><pre>{escape(line)}</pre>")
+        if not parts:
+            return ""
+        return f'<div class="commands"><h3>Run it again</h3>{"".join(parts)}</div>'
+
+    def result_box(self, result: Any, commands_html: str = "") -> str:
         parts = []
         if isinstance(result, Path) and result.is_file():
             token = secrets.token_urlsafe(16)
@@ -203,7 +228,7 @@ class WebApp:
         else:
             text = to_text(result)
             parts.append(f"<pre>{escape(text)}</pre>" if text is not None else "<p>Done.</p>")
-        return f'<section class="card result"><h2>Result</h2>{"".join(parts)}</section>'
+        return f'<section class="card result"><h2>Result</h2>{"".join(parts)}{commands_html}</section>'
 
     def form_page(
         self,
@@ -431,8 +456,15 @@ def make_handler(app: WebApp) -> type[BaseHTTPRequestHandler]:
     return Handler
 
 
-def serve_web(specs: list[FunctionSpec], title: str, host: str, port: int, token: str | None = None) -> None:
-    app = WebApp(specs, title, bind_host=host, token=token)
+def serve_web(
+    specs: list[FunctionSpec],
+    title: str,
+    host: str,
+    port: int,
+    token: str | None = None,
+    command: Sequence[str] | None = None,
+) -> None:
+    app = WebApp(specs, title, bind_host=host, token=token, command=command)
     try:
         server = ThreadingHTTPServer((host, port), make_handler(app))
     except OSError as error:
@@ -448,6 +480,12 @@ def serve_web(specs: list[FunctionSpec], title: str, host: str, port: int, token
     finally:
         server.server_close()
         app.close()
+
+
+def local_url(host: str, port: int) -> str:
+    # A wildcard bind can't be dialled on every system, so commands point at this machine instead.
+    shown = "127.0.0.1" if host in ("", "0.0.0.0", "::") else display_host(host)  # noqa: S104
+    return f"http://{shown}:{port}"
 
 
 def display_host(host: str) -> str:
