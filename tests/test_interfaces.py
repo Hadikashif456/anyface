@@ -104,6 +104,34 @@ def test_web_form_runs_function_and_shows_errors():
         assert "<pre> a  b </pre>" in spaced.body.decode()
 
 
+def test_web_form_links_description_and_error_to_controls():
+    app = App()
+
+    @app
+    def submit(
+        text: Annotated[str, "Required text."],
+        file: Annotated[Path, "Upload a file."],
+        loud: Annotated[bool, "Make it loud."] = False,
+        style: Literal["short", "long"] = "short",
+    ) -> None:
+        pass
+
+    with closing(WebApp(list(app.specs.values()), "Test")) as web:
+        initial = web.handle_get("/run/submit").body.decode()
+        response = web.handle_post("/run/submit", "application/x-www-form-urlencoded", b"text=&style=unknown")
+    invalid = response.body.decode()
+    assert 'name="text" aria-describedby="text-help"' in initial
+    assert 'name="loud" aria-describedby="loud-help"' in initial
+    assert "aria-invalid=" not in initial
+    assert 'name="text" aria-describedby="text-help text-error" aria-invalid="true"' in invalid
+    assert 'name="file" aria-describedby="file-help file-error" aria-invalid="true"' in invalid
+    assert 'name="style" aria-describedby="style-error" aria-invalid="true"' in invalid
+    assert 'id="text-help">Required text.' in invalid
+    assert 'id="text-error">This field is required.' in invalid
+    assert 'id="file-error"' in invalid
+    assert 'id="style-error"' in invalid
+
+
 def test_web_form_remembers_an_unchecked_box():
     app = App()
 
@@ -334,8 +362,8 @@ def test_web_date_controls_parse_values_and_keep_timezone_default(schedule_app):
         assert '"ends_at": "2026-12-08T17:45:00"' in page
 
         invalid = web.handle_post(path, content_type, b"day=2026-02-29&starts_at=2026-12-08T25:00")
-        assert 'class="field-error">day:' in invalid.body.decode()
-        assert 'class="field-error">starts_at:' in invalid.body.decode()
+        assert 'class="field-error" id="day-error">day:' in invalid.body.decode()
+        assert 'class="field-error" id="starts_at-error">starts_at:' in invalid.body.decode()
 
 
 def test_rest_date_schema_and_validation(schedule_app):
