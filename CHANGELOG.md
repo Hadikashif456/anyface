@@ -5,6 +5,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ## [Unreleased]
 
 ### Added
+- `Decimal` and `UUID` parameters are supported in every interface. Both travel as JSON strings, so a money value keeps its exact decimal form instead of a float's rounding. Non-finite values such as `NaN` and `Infinity` are refused with a clear error.
 - Parameter help text is also read from `Annotated[..., Field(description="...")]` (pydantic) and `Annotated[..., Doc("...")]` (`typing_extensions`), in the command line, web form, REST API and MCP tools. A plain string still wins if a parameter has both, and the core still imports without pydantic. Thanks to @guestgituser67 (#56).
 - `--reload` restarts `--web`, `--api` or both whenever the script, or a `.py` file next to it, is saved. A save with a syntax error prints the error and waits for the next save. Thanks to @mrigankad (#50).
 - Each web form result shows the same call as a command line, and as a `curl` request with `--web --api`, so a run that worked in the browser can go straight into a script. The token is read from its environment variable and never shown. Thanks to @mrigankad (#48).
