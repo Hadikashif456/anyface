@@ -1,4 +1,5 @@
 import asyncio
+import re
 from contextlib import closing
 from datetime import date, datetime, timedelta, timezone
 from enum import Enum
@@ -417,3 +418,68 @@ def test_mcp_date_schema_and_validation(schedule_app):
     assert "2026-12-08T11:00:00+00:00" in str(result)
     with pytest.raises(ToolError, match="day"):
         asyncio.run(server.call_tool("schedule", {"day": "2026-02-29"}))
+
+
+def test_web_result_shows_matching_cli_and_curl_commands(capsys):
+    import json
+    import shlex
+
+    from fastapi.testclient import TestClient
+
+    from anyface.combined import create_combined_app
+    from anyface.rest import create_api
+
+    app = make_app()
+    specs = list(app.specs.values())
+    form = b"text=it's <b>&times=2&exclaim=on&case=lower"
+    api_url = "http://127.0.0.1:8000/api"
+
+    with closing(WebApp(specs, "Tools", command=["python", "app.py"], api_url=api_url)) as web:
+        page = web.handle_post("/run/shout", "application/x-www-form-urlencoded", form).body.decode()
+        assert "<b>" not in page and "it&#x27;s &lt;b&gt;" in page
+        cli, curl = [unescape(block) for block in re.findall(r"<pre>(.*?)</pre>", page)[1:]]
+
+        assert cli == "python app.py shout --times 2 --exclaim --case lower 'it'\"'\"'s <b>'"
+        app.run(shlex.split(cli)[2:])
+        assert capsys.readouterr().out == "it's <b> it's <b>!\n"
+
+        words = shlex.split(curl)
+        assert words[:4] == ["curl", "-X", "POST", f"{api_url}/shout"]
+        body = json.loads(words[words.index("-d") + 1])
+        assert body == {"text": "it's <b>", "times": 2, "exclaim": True, "case": "lower"}
+        client = TestClient(create_combined_app(web, create_api(specs, "Tools")), base_url="http://localhost")
+        assert client.post("/api/shout", json=body).json() == {"result": "it's <b> it's <b>!"}
+
+
+def test_web_result_commands_follow_the_mode():
+    specs = list(make_app().specs.values())
+    form = b"text=-hi&exclaim=on"
+
+    with closing(WebApp(specs, "Tools", command=["anyface", "tools.py"])) as web:
+        page = unescape(web.handle_post("/run/shout", "application/x-www-form-urlencoded", form).body.decode())
+        assert "anyface tools.py shout --exclaim -- -hi" in page and "curl" not in page
+
+    with closing(WebApp(specs, "Tools", token=TOKEN, api_url="http://127.0.0.1:8000/api")) as web:
+        posted = web.handle_post("/run/shout", "application/x-www-form-urlencoded", form).body.decode()
+        assert '-H "Authorization: Bearer $ANYFACE_TOKEN"' in unescape(posted) and TOKEN not in posted
+
+    api_url = "http://127.0.0.1:8000/api"
+    with closing(WebApp(specs, "Tools", token=TOKEN, api_url=api_url, token_env="MY_SECRET")) as web:
+        posted = unescape(web.handle_post("/run/shout", "application/x-www-form-urlencoded", form).body.decode())
+        assert '-H "Authorization: Bearer $MY_SECRET"' in posted and "ANYFACE_TOKEN" not in posted
+
+    with closing(WebApp(specs, "Tools")) as web:
+        plain = web.handle_post("/run/shout", "application/x-www-form-urlencoded", form).body.decode()
+        assert "Run it again" not in plain
+
+
+def test_web_result_hides_commands_for_uploaded_files():
+    specs = list(make_app().specs.values())
+    boundary = "x"
+    body = (
+        f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="a.txt"\r\n\r\none\r\n'
+        f"--{boundary}--\r\n"
+    ).encode()
+    with closing(WebApp(specs, "Tools", command=["python", "app.py"], api_url="http://127.0.0.1:8000/api")) as web:
+        page = web.handle_post("/run/line_count", f"multipart/form-data; boundary={boundary}", body).body.decode()
+        assert '"lines": 1' in unescape(page) and "Run it again" not in page

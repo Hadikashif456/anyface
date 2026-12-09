@@ -30,7 +30,9 @@ class App:
         self.specs[spec.name] = spec
         return func
 
-    def run(self, argv: Sequence[str] | None = None, prog: str | None = None) -> Any:
+    def run(
+        self, argv: Sequence[str] | None = None, prog: str | None = None, command: Sequence[str] | None = None
+    ) -> Any:
         argv = list(sys.argv[1:] if argv is None else argv)
         specs = list(self.specs.values())
         if not specs:
@@ -46,14 +48,16 @@ class App:
 
         options = parse_server_options(argv, prog)
         token = read_token(options.token_env) if options.token_env else None
+        # The words that start this program again, for the commands shown under web form results.
+        command = list(command) if command else (["python", sys.argv[0]] if sys.argv[0] else None)
         if options.web and options.api:
             from anyface.combined import serve_web_and_api
 
-            serve_web_and_api(specs, title, options.host, options.port, token)
+            serve_web_and_api(specs, title, options.host, options.port, token, command, options.token_env)
         elif options.web:
             from anyface.web import serve_web
 
-            serve_web(specs, title, options.host, options.port, token)
+            serve_web(specs, title, options.host, options.port, token, command)
         elif options.api:
             from anyface.rest import serve_api
 
