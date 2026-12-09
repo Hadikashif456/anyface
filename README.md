@@ -133,6 +133,8 @@ ruff check .
 
 Use both flags, `--web --api`, to serve the form and the API from one process on one port. The form stays at `/` and the API moves under `/api`, with its docs at `/api/docs`.
 
+Under each result, the web form shows the same call as a command line, and as a `curl` request when the API is served too, so a run that worked in the browser can go straight into a script. With `--token-env`, the `curl` line reads the token from `$ANYFACE_TOKEN` and never shows it. Runs that uploaded a file skip both lines, because the file only exists on the server.
+
 ### No-code mode
 
 Use the `anyface` command to serve functions from a file or module you don't want to edit:
