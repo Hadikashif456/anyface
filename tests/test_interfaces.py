@@ -88,7 +88,6 @@ def test_cli_rejects_bad_values():
 
 def test_web_form_runs_function_and_shows_errors():
     with closing(WebApp(list(make_app().specs.values()), "Tools")) as web:
-
         index = web.handle_get("/").body.decode()
         assert "/run/shout" in index and "/run/line_count" in index
 
@@ -117,18 +116,17 @@ def test_web_form_remembers_an_unchecked_box():
 
 
 def test_web_health_endpoint_returns_ok_with_and_without_token():
-    web_no_token = WebApp(list(make_app().specs.values()), "Tools")
-    response = web_no_token.handle_get("/health")
-    assert response.status == 200
-    assert response.body == b'{"status": "ok"}'
-    assert response.content_type == "application/json"
+    with closing(WebApp(list(make_app().specs.values()), "Tools")) as web:
+        response = web.handle_get("/health")
+        assert response.status == 200
+        assert response.body == b'{"status": "ok"}'
+        assert response.content_type == "application/json"
 
-    web_with_token = WebApp(list(make_app().specs.values()), "Tools", token=TOKEN)
-    host = {"Host": "localhost:8000"}
-    assert web_with_token.guard("GET", "/health", host) is None
-    response = web_with_token.handle_get("/health")
-    assert response.status == 200
-    assert response.body == b'{"status": "ok"}'
+    with closing(WebApp(list(make_app().specs.values()), "Tools", token=TOKEN)) as web:
+        assert web.guard("GET", "/health", {"Host": "localhost:8000"}) is None
+        response = web.handle_get("/health")
+        assert response.status == 200
+        assert response.body == b'{"status": "ok"}'
 
 
 def test_rest_health_endpoint_returns_ok():
