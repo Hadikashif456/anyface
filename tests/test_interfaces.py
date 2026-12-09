@@ -87,22 +87,22 @@ def test_cli_rejects_bad_values():
 
 
 def test_web_form_runs_function_and_shows_errors():
-    web = WebApp(list(make_app().specs.values()), "Tools")
+    with closing(WebApp(list(make_app().specs.values()), "Tools")) as web:
 
-    index = web.handle_get("/").body.decode()
-    assert "/run/shout" in index and "/run/line_count" in index
+        index = web.handle_get("/").body.decode()
+        assert "/run/shout" in index and "/run/line_count" in index
 
-    form = web.handle_get("/run/shout").body.decode()
-    assert 'name="times"' in form and 'type="checkbox"' in form and "<option selected>upper</option>" in form
+        form = web.handle_get("/run/shout").body.decode()
+        assert 'name="times"' in form and 'type="checkbox"' in form and "<option selected>upper</option>" in form
 
-    result = web.handle_post("/run/shout", "application/x-www-form-urlencoded", b"text=hey&times=2&exclaim=on")
-    assert "HEY HEY!" in result.body.decode()
+        result = web.handle_post("/run/shout", "application/x-www-form-urlencoded", b"text=hey&times=2&exclaim=on")
+        assert "HEY HEY!" in result.body.decode()
 
-    missing = web.handle_post("/run/shout", "application/x-www-form-urlencoded", b"text=&times=2")
-    assert "This field is required." in missing.body.decode()
+        missing = web.handle_post("/run/shout", "application/x-www-form-urlencoded", b"text=&times=2")
+        assert "This field is required." in missing.body.decode()
 
-    spaced = web.handle_post("/run/shout", "application/x-www-form-urlencoded", b"text=+a++b+&case=lower")
-    assert "<pre> a  b </pre>" in spaced.body.decode()
+        spaced = web.handle_post("/run/shout", "application/x-www-form-urlencoded", b"text=+a++b+&case=lower")
+        assert "<pre> a  b </pre>" in spaced.body.decode()
 
 
 def test_web_form_remembers_an_unchecked_box():
@@ -114,6 +114,39 @@ def test_web_form_remembers_an_unchecked_box():
 
     page = WebApp(list(app.specs.values()), "Greet").handle_post("/run/greet", "application/x-www-form-urlencoded", b"")
     assert "loud=False" in page.body.decode() and " checked" not in page.body.decode()
+
+
+def test_web_health_endpoint_returns_ok_with_and_without_token():
+    web_no_token = WebApp(list(make_app().specs.values()), "Tools")
+    response = web_no_token.handle_get("/health")
+    assert response.status == 200
+    assert response.body == b'{"status": "ok"}'
+    assert response.content_type == "application/json"
+
+    web_with_token = WebApp(list(make_app().specs.values()), "Tools", token=TOKEN)
+    host = {"Host": "localhost:8000"}
+    assert web_with_token.guard("GET", "/health", host) is None
+    response = web_with_token.handle_get("/health")
+    assert response.status == 200
+    assert response.body == b'{"status": "ok"}'
+
+
+def test_rest_health_endpoint_returns_ok():
+    from fastapi.testclient import TestClient
+
+    from anyface.rest import create_api
+
+    client_no_token = TestClient(create_api(list(make_app().specs.values()), "Tools"), base_url="http://localhost")
+    response = client_no_token.get("/health")
+    assert response.status_code == 200
+    assert response.json() == {"status": "ok"}
+
+    client_with_token = TestClient(
+        create_api(list(make_app().specs.values()), "Tools", token=TOKEN), base_url="http://localhost"
+    )
+    response = client_with_token.get("/health")
+    assert response.status_code == 200
+    assert response.json() == {"status": "ok"}
 
 
 def test_web_form_accepts_file_uploads():

@@ -34,7 +34,7 @@ PAGE = Template(resources.files("anyface").joinpath("templates/page.html").read_
 IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".bmp"}
 MAX_BODY_BYTES = 200 * 1024 * 1024
 SESSION_COOKIE = "anyface_session"
-OPEN_PATHS = {"/login", "/favicon.ico"}
+OPEN_PATHS = {"/login", "/favicon.ico", "/health"}
 
 SECURITY_HEADERS = (
     ("X-Content-Type-Options", "nosniff"),
@@ -108,6 +108,8 @@ class WebApp:
 
     def handle_get(self, path: str) -> Response:
         path = clean_path(path)
+        if path == "/health":
+            return Response(200, b'{"status": "ok"}', content_type="application/json")
         if path == "/login":
             return login_page() if self.token else redirect("/")
         if path == "/":
