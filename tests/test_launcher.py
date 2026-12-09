@@ -44,3 +44,81 @@ def test_version_flag_prints_version_and_exits(capsys):
 
     captured = capsys.readouterr()
     assert captured.out.strip() == f"anyface {__version__}"
+
+
+def test_reload_detects_edits_to_the_script_and_its_neighbours(tmp_path):
+    import os
+
+    from anyface.reload import changed_files, snapshot, watched_files
+
+    script = tmp_path / "tools.py"
+    helper = tmp_path / "helpers.py"
+    script.write_text("x = 1\n")
+    helper.write_text("y = 1\n")
+    (tmp_path / "notes.txt").write_text("not watched")
+
+    before = snapshot(watched_files(script))
+    assert set(before) == {script.resolve(), helper.resolve()}
+    assert changed_files(before, snapshot(watched_files(script))) == []
+
+    stat = helper.stat()
+    os.utime(helper, ns=(stat.st_atime_ns, stat.st_mtime_ns + 1_000_000_000))
+    assert changed_files(before, snapshot(watched_files(script))) == [helper.resolve()]
+
+    (tmp_path / "extra.py").write_text("z = 1\n")
+    assert (tmp_path / "extra.py").resolve() in changed_files(before, snapshot(watched_files(script)))
+
+
+def test_reload_restarts_the_child_and_survives_a_crash(tmp_path, monkeypatch, capsys):
+    import os
+    import subprocess
+
+    from anyface import reload
+
+    script = tmp_path / "tools.py"
+    script.write_text("x = 1\n")
+    children = []
+
+    class FakeChild:
+        def __init__(self, command, env):
+            self.command, self.child_flag, self.code = command, env[reload.CHILD_ENV], None
+            children.append(self)
+
+        def poll(self):
+            return self.code
+
+        def terminate(self):
+            self.code = -15
+
+        def wait(self, timeout=None):
+            return self.code
+
+    def touch():
+        stat = script.stat()
+        os.utime(script, ns=(stat.st_atime_ns, stat.st_mtime_ns + 1_000_000_000))
+
+    def crash():
+        children[-1].code = 1  # a broken save makes the server exit on import
+
+    def interrupt():
+        raise KeyboardInterrupt
+
+    steps = iter([touch, crash, touch, interrupt])
+    monkeypatch.setattr(subprocess, "Popen", FakeChild)
+    reload.run_reloader(["python", str(script), "--web"], script, sleep=lambda _: next(steps)())
+
+    assert len(children) == 3
+    assert all(child.command == ["python", str(script), "--web"] and child.child_flag == "1" for child in children)
+    assert children[0].code == -15 and children[-1].code == -15
+    log = capsys.readouterr().err
+    assert log.count("tools.py changed, restarting") == 2 and "waiting for the next save" in log
+
+
+def test_reload_is_refused_with_mcp():
+    import pytest
+
+    from anyface.app import parse_server_options
+
+    with pytest.raises(SystemExit):
+        parse_server_options(["--mcp", "--reload"], "app")
+    assert parse_server_options(["--web", "--reload"], "app").reload

@@ -17,6 +17,7 @@ USAGE = "\n".join(
     [
         "usage: anyface TARGET [ARGS...]",
         "       anyface TARGET --web | --api | --web --api | --mcp [--host HOST] [--port PORT] [--token-env NAME]",
+        "                      [--reload]",
         "       anyface --version",
         "",
         "Turn functions in an existing file or module into a CLI, web form, REST API or MCP tool,",
@@ -73,7 +74,10 @@ def run_target(argv: list[str]) -> Any:
         if not app.specs:
             raise SystemExit(f"anyface: no usable functions found in '{source}'.")
 
-    return app.run(rest, prog=f"anyface {target}", command=["anyface", target])
+    # A reload restarts the whole launcher in a child, so the file is imported fresh each time.
+    restart = [sys.executable, "-m", "anyface", target]
+    script = Path(module.__file__) if getattr(module, "__file__", None) else None
+    return app.run(rest, prog=f"anyface {target}", command=["anyface", target], restart=restart, script=script)
 
 
 def split_target(target: str) -> tuple[str, list[str]]:

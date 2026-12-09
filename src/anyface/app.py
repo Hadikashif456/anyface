@@ -6,6 +6,7 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any, TypeVar
 
+from anyface.reload import is_reload_child, run_reloader, without_reload
 from anyface.security import DEFAULT_TOKEN_ENV, read_token
 from anyface.spec import FunctionSpec, build_spec
 
@@ -31,7 +32,12 @@ class App:
         return func
 
     def run(
-        self, argv: Sequence[str] | None = None, prog: str | None = None, command: Sequence[str] | None = None
+        self,
+        argv: Sequence[str] | None = None,
+        prog: str | None = None,
+        command: Sequence[str] | None = None,
+        restart: Sequence[str] | None = None,
+        script: Path | None = None,
     ) -> Any:
         argv = list(sys.argv[1:] if argv is None else argv)
         specs = list(self.specs.values())
@@ -47,6 +53,14 @@ class App:
             return run_cli(specs, argv, prog=prog)
 
         options = parse_server_options(argv, prog)
+        if options.reload and not is_reload_child():
+            script = script or (Path(sys.argv[0]) if sys.argv[0] else None)
+            if script is None or not script.is_file():
+                raise SystemExit("anyface: --reload needs a script file to watch.")
+            restart = list(restart) if restart else [sys.executable, str(script)]
+            run_reloader([*restart, *without_reload(argv)], script)
+            return None
+
         token = read_token(options.token_env) if options.token_env else None
         # The words that start this program again, for the commands shown under web form results.
         command = list(command) if command else (["python", sys.argv[0]] if sys.argv[0] else None)
@@ -83,7 +97,10 @@ def parse_server_options(argv: list[str], prog: str) -> argparse.Namespace:
         metavar="NAME",
         help=f"require the token stored in environment variable NAME (default {DEFAULT_TOKEN_ENV})",
     )
+    parser.add_argument("--reload", action="store_true", help="restart the server when the script changes")
     options = parser.parse_args(argv)
+    if options.reload and options.mcp:
+        parser.error("--reload works with --web and --api; MCP clients restart a stdio server themselves.")
     if options.mcp and (options.web or options.api):
         parser.error("--mcp runs on its own; --web and --api can be combined.")
     if options.mcp and options.token_env:
