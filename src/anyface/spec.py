@@ -16,6 +16,8 @@ EMPTY = inspect.Parameter.empty
 
 SIMPLE_KINDS = {str: "str", int: "int", float: "float", bool: "bool", Path: "path", datetime: "datetime", date: "date"}
 LIST_ITEM_KINDS = {"str", "int", "float", "path"}
+# These all arrive as a list of values; the function gets back the container it asked for.
+CONTAINERS = (list, tuple, set, frozenset)
 
 TRUE_WORDS = {"true", "yes", "y", "1", "on"}
 FALSE_WORDS = {"false", "no", "n", "0", "off"}
@@ -41,6 +43,7 @@ class Param:
     choices: tuple[Any, ...] = ()
     item_kind: str | None = None
     optional: bool = False
+    container: type = list
 
     @property
     def required(self) -> bool:
@@ -52,8 +55,8 @@ class Param:
 
     def convert(self, value: Any) -> Any:
         if self.kind == "list":
-            items = value if isinstance(value, list) else [value]
-            return [convert_value(item, self.item_kind, self.name) for item in items]
+            items = value if isinstance(value, CONTAINERS) else [value]
+            return self.container(convert_value(item, self.item_kind, self.name) for item in items)
         return convert_value(value, self.kind, self.name, self.choices)
 
 
@@ -116,6 +119,7 @@ def build_param(parameter: inspect.Parameter, annotation: Any, docstring_help: s
         choices=choices,
         item_kind=item_kind,
         optional=optional,
+        container=container_of(annotation) if kind == "list" else list,
     )
 
 
@@ -156,8 +160,8 @@ def classify(annotation: Any, name: str) -> tuple[str, Any, tuple[Any, ...], str
     if inspect.isclass(annotation) and issubclass(annotation, enum.Enum):
         return "choice", annotation, tuple(annotation), None
 
-    if annotation is list or origin is list:
-        item_type = (typing.get_args(annotation) or (str,))[0]
+    if container_of(annotation) is not None:
+        item_type = item_type_of(annotation, name)
         item_kind = SIMPLE_KINDS.get(item_type)
         if item_kind not in LIST_ITEM_KINDS:
             raise UnsupportedTypeError(f"Parameter '{name}': lists of {item_type!r} are not supported yet.")
@@ -169,6 +173,25 @@ def classify(annotation: Any, name: str) -> tuple[str, Any, tuple[Any, ...], str
     raise UnsupportedTypeError(
         f"Parameter '{name}' has type {annotation!r}, which anyface can't turn into an input yet."
     )
+
+
+def container_of(annotation: Any) -> type | None:
+    container = typing.get_origin(annotation) or annotation
+    return container if container in CONTAINERS else None
+
+
+def item_type_of(annotation: Any, name: str) -> Any:
+    args = typing.get_args(annotation)
+    if typing.get_origin(annotation) is not tuple:
+        return args[0] if args else str
+    if not args:
+        return str
+    # Only tuple[X, ...] holds any number of items; tuple[int, int] has a fixed shape.
+    if len(args) != 2 or args[1] is not Ellipsis:
+        raise UnsupportedTypeError(
+            f"Parameter '{name}': fixed-length tuples are not supported yet. Use tuple[X, ...] for any number of items."
+        )
+    return args[0]
 
 
 def choice_label(choice: Any) -> str:

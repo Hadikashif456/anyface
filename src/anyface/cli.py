@@ -5,7 +5,7 @@ from collections.abc import Callable, Sequence
 from typing import Any
 
 from anyface.output import to_text
-from anyface.spec import ConversionError, FunctionSpec, Param, choice_label
+from anyface.spec import CONTAINERS, ConversionError, FunctionSpec, Param, choice_label, convert_value
 
 # A space keeps this name apart from every possible Python parameter name.
 COMMAND_DEST = "anyface command"
@@ -20,13 +20,20 @@ def run_cli(specs: list[FunctionSpec], argv: Sequence[str], prog: str) -> Any:
     args = parser.parse_args(argv)
 
     spec = specs[0] if len(specs) == 1 else next(s for s in specs if s.cli_name == getattr(args, COMMAND_DEST))
-    values = {param.name: getattr(args, param.name) for param in spec.params}
+    values = {param.name: cli_value(param, getattr(args, param.name)) for param in spec.params}
     result = spec.call(values)
 
     text = to_text(result)
     if text is not None:
         print(text)
     return result
+
+
+def cli_value(param: Param, value: Any) -> Any:
+    # argparse collects several values into a list; a set or tuple parameter gets its own type back.
+    if param.kind == "list" and value is not None:
+        return param.container(value)
+    return value
 
 
 def build_parser(specs: list[FunctionSpec], prog: str) -> argparse.ArgumentParser:
@@ -94,7 +101,7 @@ def describe(param: Param) -> str | None:
         parts.append(f"(format: {DATE_FORMATS[param.kind]})")
     if not param.required and param.default is not None and param.kind != "bool":
         default = param.default
-        shown = ", ".join(map(str, default)) if isinstance(default, (list, tuple)) else choice_label(default)
+        shown = ", ".join(map(str, default)) if isinstance(default, CONTAINERS) else choice_label(default)
         parts.append(f"(default: {shown})")
     return " ".join(parts) or None
 
@@ -103,7 +110,7 @@ def text_converter(param: Param) -> Callable[[str], Any]:
     def convert(text: str) -> Any:
         try:
             if param.kind == "list":
-                return param.convert([text])[0]
+                return convert_value(text, param.item_kind, param.name)
             return param.convert(text)
         except ConversionError as error:
             raise argparse.ArgumentTypeError(str(error)) from None
