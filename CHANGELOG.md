@@ -5,6 +5,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ## [Unreleased]
 
 ### Added
+- Dataclass and Pydantic model parameters, with one input per field. The CLI gets an option per field (`--size-width`), the web form groups the fields in a fieldset, and the REST API and MCP take a nested object. The function receives an instance, defaults come from the class or a default instance, and validator errors are shown like other input errors. The core still imports without pydantic (#6).
 - A web form run that takes more than two seconds moves to a page that refreshes every second until it finishes, with no JavaScript. Functions can report real progress through a parameter typed `anyface.Progress`: the web form shows a progress bar, the CLI prints updates to stderr, and MCP clients get progress notifications (#7).
 - Four new examples: a unit converter with an `Enum` dropdown, a QR code generator that returns PNG bytes, Markdown to HTML with a file upload and download, and an `async def` page fetch (#5).
 - `--open` opens the web form, or the API docs for `--api` alone, in your browser once the server is listening. A port that is already taken opens nothing, and with `--reload` the page opens once, not on every restart (#3).
