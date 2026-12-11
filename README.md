@@ -116,7 +116,7 @@ ruff check .
 | `src/anyface/mcp_server.py` | The MCP server. |
 | `src/anyface/security.py` | Host and origin checks, and the warning for public addresses. |
 | `src/anyface/launcher.py` | The `anyface` command for serving existing scripts. |
-| `examples/` | Runnable demos: image resizing, CSV summaries and text tools. |
+| `examples/` | Runnable demos: image resizing, CSV summaries, text tools, a unit converter, QR codes, Markdown to HTML and an async page fetch. |
 | `tests/` | The test suite. |
 
 ## `4` [Usage](#4-usage)
