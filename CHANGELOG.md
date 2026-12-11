@@ -5,6 +5,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ## [Unreleased]
 
 ### Added
+- `--open` opens the web form, or the API docs for `--api` alone, in your browser once the server is listening. A port that is already taken opens nothing, and with `--reload` the page opens once, not on every restart (#3).
 - The web form offers returned `bytes` as a download, named from their content (`result.png`, `result.pdf`, `result.zip`), so returned images show inline (#14).
 - Each existing file in a returned list gets its own download link and image preview in the web form. Other items in the list are still shown as text (#15).
 - `tuple[X, ...]`, `set[X]` and `frozenset[X]` parameters work like lists in every interface, and the function receives the type it asked for (#13).
