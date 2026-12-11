@@ -502,6 +502,26 @@ def test_web_form_offers_returned_bytes_and_each_returned_file_as_downloads(tmp_
         assert "<pre>not a file</pre>" in page and "<img" not in page
 
 
+def test_returned_bytes_are_raw_on_the_cli_and_base64_in_the_api(capsysbinary):
+    import base64
+
+    from fastapi.testclient import TestClient
+
+    from anyface.rest import create_api
+
+    app = App()
+
+    @app
+    def blob() -> bytes:
+        return b"\x00\xffdata"
+
+    app.run([])
+    assert capsysbinary.readouterr().out == b"\x00\xffdata"
+
+    client = TestClient(create_api(list(app.specs.values()), "Tools"), base_url="http://localhost")
+    assert base64.b64decode(client.post("/blob", json={}).json()["result"]) == b"\x00\xffdata"
+
+
 def test_set_and_tuple_parameters_arrive_as_their_own_type(capsys):
     from fastapi.testclient import TestClient
 
