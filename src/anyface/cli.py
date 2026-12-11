@@ -6,6 +6,7 @@ from collections.abc import Callable, Sequence
 from typing import Any
 
 from anyface.output import to_text
+from anyface.progress import Progress, progress_text
 from anyface.spec import CONTAINERS, ConversionError, FunctionSpec, Param, choice_label, convert_value
 
 # A space keeps this name apart from every possible Python parameter name.
@@ -22,7 +23,7 @@ def run_cli(specs: list[FunctionSpec], argv: Sequence[str], prog: str) -> Any:
 
     spec = specs[0] if len(specs) == 1 else next(s for s in specs if s.cli_name == getattr(args, COMMAND_DEST))
     values = {param.name: cli_value(param, getattr(args, param.name)) for param in spec.params}
-    result = spec.call(values)
+    result = call_with_progress(spec, values)
 
     if isinstance(result, (bytes, bytearray)):
         write_bytes(result)
@@ -31,6 +32,31 @@ def run_cli(specs: list[FunctionSpec], argv: Sequence[str], prog: str) -> Any:
     if text is not None:
         print(text)
     return result
+
+
+def call_with_progress(spec: FunctionSpec, values: dict[str, Any]) -> Any:
+    if not spec.progress_param:
+        return spec.call(values)
+
+    # Progress goes to stderr, so stdout still holds only the result. A terminal gets one line
+    # that updates in place; a log file gets one line per update.
+    live = sys.stderr.isatty()
+    shown = False
+
+    def report(done: float, total: float | None, message: str) -> None:
+        nonlocal shown
+        line = f"anyface: {progress_text(done, total, message)}"
+        if live:
+            print(f"\r\x1b[K{line}", end="", file=sys.stderr, flush=True)
+        else:
+            print(line, file=sys.stderr)
+        shown = True
+
+    try:
+        return spec.call(values, Progress(report))
+    finally:
+        if live and shown:
+            print(file=sys.stderr)
 
 
 def write_bytes(data: bytes) -> None:

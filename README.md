@@ -223,6 +223,24 @@ Datetimes are passed on with or without a timezone, as given. The web picker has
 
 A function can return `bytes`, for an image or a PDF made in memory. The CLI writes them as they are when the output is redirected (`python app.py > out.png`), the web form offers them as a download, and the REST API and MCP send them as base64.
 
+### Progress for slow functions
+
+In the web form, a run that takes more than two seconds moves to a page that refreshes every second until the result is ready, so a slow function never looks stuck. To show real progress, give the function a parameter typed `Progress` and call it as the work goes on:
+
+```python
+from anyface import Progress, anyface
+
+@anyface
+def resize_all(folder: Path, width: int = 800, progress: Progress = Progress()) -> int:
+    images = sorted(folder.glob("*.jpg"))
+    for done, image in enumerate(images, start=1):
+        ...
+        progress(done, len(images), image.name)
+    return len(images)
+```
+
+anyface fills the parameter in, and it never shows up as an input. The web form shows a progress bar, the CLI prints each update to stderr, and MCP clients get progress notifications. The REST API ignores it. A plain `Progress()` default reports nowhere, so the function still works when you call it yourself.
+
 ### Help text
 
 Write help text with `Annotated`:

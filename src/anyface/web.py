@@ -6,6 +6,8 @@ import hmac
 import mimetypes
 import secrets
 import tempfile
+import threading
+import time
 import traceback
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -21,6 +23,7 @@ from urllib.parse import parse_qs, quote, unquote
 
 from anyface.commands import cli_command, curl_command
 from anyface.output import to_text
+from anyface.progress import Progress, progress_text
 from anyface.security import (
     DEFAULT_TOKEN_ENV,
     bearer_token,
@@ -44,6 +47,11 @@ FILE_SIGNATURES = (
     (b"PK\x03\x04", ".zip"),
 )
 MAX_BODY_BYTES = 200 * 1024 * 1024
+# A run that takes longer than this moves to a page that refreshes until it is done.
+QUICK_RUN_SECONDS = 2.0
+REFRESH_SECONDS = 1
+# Finished runs kept for their result pages; the oldest go first.
+MAX_JOBS = 100
 SESSION_COOKIE = "anyface_session"
 OPEN_PATHS = {"/login", "/favicon.ico", "/health"}
 
@@ -70,6 +78,33 @@ class Response:
     headers: tuple[tuple[str, str], ...] = ()
 
 
+class Job:
+    # One run of a function, in its own thread, so a slow run can be followed from another page.
+    def __init__(self, token: str, spec: FunctionSpec, fields: Fields, values: dict[str, Any]) -> None:
+        self.token = token
+        self.spec = spec
+        self.fields = fields
+        self.values = values
+        self.started = time.monotonic()
+        self.finished = threading.Event()
+        self.result: Any = None
+        self.error: str | None = None
+        self.progress: tuple[float, float | None, str] | None = None
+        self.result_html: str | None = None
+
+    def run(self) -> None:
+        try:
+            self.result = self.spec.call(self.values, Progress(self.report))
+        except Exception as error:
+            traceback.print_exc()
+            self.error = f"{type(error).__name__}: {error}"
+        finally:
+            self.finished.set()
+
+    def report(self, done: float, total: float | None, message: str) -> None:
+        self.progress = (done, total, message)
+
+
 class WebApp:
     def __init__(
         self,
@@ -92,6 +127,9 @@ class WebApp:
         self.token = token
         self.session = session_value(token) if token else None
         self.downloads: dict[str, Path] = {}
+        self.jobs: dict[str, Job] = {}
+        self.jobs_lock = threading.Lock()
+        self.wait_seconds = QUICK_RUN_SECONDS
         self._upload_dir = tempfile.TemporaryDirectory(prefix="anyface-")
         self.upload_dir = Path(self._upload_dir.name)
 
@@ -143,6 +181,8 @@ class WebApp:
             return self.form_page(self.specs[path[5:]])
         if path.startswith("/download/"):
             return self.download(path[10:])
+        if path.startswith("/jobs/"):
+            return self.job_page(path[6:])
         if path == "/favicon.ico":
             return Response(204, b"")
         return not_found()
@@ -160,13 +200,38 @@ class WebApp:
         if errors:
             return self.form_page(spec, fields, errors=errors)
 
-        try:
-            result = spec.call(values)
-        except Exception as error:
-            traceback.print_exc()
-            message = f"{type(error).__name__}: {error}"
-            return self.form_page(spec, fields, result_html=error_box(message))
-        return self.form_page(spec, fields, result_html=self.result_box(result, self.commands_html(spec, values)))
+        job = self.start_job(spec, fields, values)
+        # Quick runs answer this request as before; slow ones move to a page that follows their progress.
+        if job.finished.wait(self.wait_seconds):
+            return self.finished_page(job)
+        return redirect(f"/jobs/{job.token}")
+
+    def start_job(self, spec: FunctionSpec, fields: Fields, values: dict[str, Any]) -> Job:
+        job = Job(secrets.token_urlsafe(16), spec, fields, values)
+        with self.jobs_lock:
+            self.jobs[job.token] = job
+            finished = [token for token, old in self.jobs.items() if old.finished.is_set()]
+            for token in finished[: max(0, len(self.jobs) - MAX_JOBS)]:
+                del self.jobs[token]
+        threading.Thread(target=job.run, daemon=True).start()
+        return job
+
+    def job_page(self, token: str) -> Response:
+        job = self.jobs.get(token)
+        if job is None:
+            return not_found()
+        if job.finished.is_set():
+            return self.finished_page(job)
+        return running_page(job, back_link=len(self.specs) > 1)
+
+    def finished_page(self, job: Job) -> Response:
+        # Built once, so reloading a finished job's page shows the same result and download links.
+        if job.result_html is None:
+            if job.error is not None:
+                job.result_html = error_box(job.error)
+            else:
+                job.result_html = self.result_box(job.result, self.commands_html(job.spec, job.values))
+        return self.form_page(job.spec, job.fields, result_html=job.result_html)
 
     def collect_values(self, spec: FunctionSpec, fields: Fields, files: Files) -> tuple[dict[str, Any], dict[str, str]]:
         values: dict[str, Any] = {}
@@ -375,12 +440,31 @@ def current_text(param: Param, fields: Fields) -> str:
     return choice_label(param.default)
 
 
+def running_page(job: Job, back_link: bool) -> Response:
+    spec = job.spec
+    elapsed = f"{time.monotonic() - job.started:.0f} seconds so far."
+    if job.progress is None:
+        bar, status = "<progress></progress>", "Working on it."
+    else:
+        done, total, message = job.progress
+        bar = f'<progress value="{done:g}" max="{total:g}"></progress>' if total else "<progress></progress>"
+        status = progress_text(done, total, message)
+    back = '<header><a href="/">&larr; All functions</a></header>' if back_link else ""
+    body = (
+        f"{back}<h1>{escape(title_case(spec.name))}</h1>"
+        f'<section class="card result running" aria-live="polite"><h2>Running</h2>{bar}'
+        f'<p>{escape(status)}</p><p class="help">{elapsed} This page updates every second.</p></section>'
+    )
+    # A refresh tag, not a script: the page's content security policy allows no JavaScript.
+    return page(title_case(spec.name), body, head=f'<meta http-equiv="refresh" content="{REFRESH_SECONDS}">')
+
+
 def error_box(message: str) -> str:
     return f'<section class="card result error"><h2>Error</h2><pre>{escape(message)}</pre></section>'
 
 
-def page(title: str, body: str, status: int = 200) -> Response:
-    html = PAGE.safe_substitute(title=escape(title), body=body)
+def page(title: str, body: str, status: int = 200, head: str = "") -> Response:
+    html = PAGE.safe_substitute(title=escape(title), body=body, head=head)
     return Response(status, html.encode("utf-8"))
 
 
