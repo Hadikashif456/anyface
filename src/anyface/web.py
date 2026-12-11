@@ -10,7 +10,7 @@ import threading
 import time
 import traceback
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from email.parser import BytesParser
 from html import escape
 from http.cookies import SimpleCookie
@@ -238,6 +238,9 @@ class WebApp:
         errors: dict[str, str] = {}
 
         for param in spec.params:
+            if param.kind == "model":
+                self.collect_model(param, fields, files, values, errors)
+                continue
             if param.kind == "bool":
                 values[param.name] = param.name in fields
                 continue
@@ -254,6 +257,40 @@ class WebApp:
                 errors[param.name] = str(error)
 
         return values, errors
+
+    def collect_model(
+        self, param: Param, fields: Fields, files: Files, values: dict[str, Any], errors: dict[str, str]
+    ) -> None:
+        given: dict[str, Any] = {}
+        touched = False
+        for field in param.fields:
+            shown = form_field(field, param)
+            if field.kind == "bool":
+                given[field.name] = shown.name in fields
+                touched = touched or given[field.name] != field.default
+                continue
+            raw = self.raw_value(shown, fields, files)
+            if raw is None:
+                continue
+            touched = True
+            try:
+                given[field.name] = field.convert(raw)
+            except ConversionError as error:
+                errors[shown.name] = str(error)
+
+        # An optional model left completely blank keeps its default instead of being built.
+        if not param.required and not touched:
+            values[param.name] = param.default
+            return
+        for field in param.fields:
+            if field.required and field.name not in given:
+                errors.setdefault(form_field(field, param).name, "This field is required.")
+        if any(form_field(field, param).name in errors for field in param.fields):
+            return
+        try:
+            values[param.name] = param.convert(given)
+        except ConversionError as error:
+            errors[param.name] = str(error)
 
     def raw_value(self, param: Param, fields: Fields, files: Files) -> Any:
         if is_file_input(param):
@@ -281,7 +318,7 @@ class WebApp:
 
     def commands_html(self, spec: FunctionSpec, values: dict[str, Any]) -> str:
         # An uploaded file only exists on this server, so neither command could repeat the call.
-        if any(is_file_input(param) and values.get(param.name) is not None for param in spec.params):
+        if uses_uploaded_file(spec, values):
             return ""
         parts = []
         line = cli_command(self.command, spec, values, subcommand=len(self.specs) > 1) if self.command else None
@@ -329,7 +366,7 @@ class WebApp:
         errors = errors or {}
         back = '<header><a href="/">&larr; All functions</a></header>' if len(self.specs) > 1 else ""
         description = f'<p class="description">{escape(spec.description)}</p>' if spec.description else ""
-        inputs = "".join(render_field(param, fields, errors.get(param.name), submitted) for param in spec.params)
+        inputs = "".join(render_input(param, fields, errors, submitted) for param in spec.params)
         body = (
             f"{back}<h1>{escape(title_case(spec.name))}</h1>{description}"
             f'<form class="card" method="post" action="/run/{quote(spec.name)}" enctype="multipart/form-data">'
@@ -359,6 +396,20 @@ def is_file_input(param: Param) -> bool:
     return param.kind == "path" or (param.kind == "list" and param.item_kind == "path")
 
 
+def uses_uploaded_file(spec: FunctionSpec, values: dict[str, Any]) -> bool:
+    for param in spec.params:
+        value = values.get(param.name)
+        if value is None:
+            continue
+        if is_file_input(param):
+            return True
+        if param.kind == "model" and any(
+            is_file_input(field) and getattr(value, field.name, None) is not None for field in param.fields
+        ):
+            return True
+    return False
+
+
 def is_file_result(value: Any) -> bool:
     return isinstance(value, (bytes, bytearray)) or (isinstance(value, Path) and value.is_file())
 
@@ -377,8 +428,36 @@ def text_block(value: Any) -> str:
     return f"<pre>{escape(text)}</pre>" if text is not None else "<p>Done.</p>"
 
 
-def render_field(param: Param, fields: Fields, error: str | None, submitted: bool = False) -> str:
-    label = escape(title_case(param.name))
+def render_input(param: Param, fields: Fields, errors: dict[str, str], submitted: bool) -> str:
+    if param.kind != "model":
+        return render_field(param, fields, errors.get(param.name), submitted)
+    # A model's fields are grouped under its name, each named like "size.width" in the form.
+    marker = ' <span class="required">*</span>' if param.required else ""
+    help_html = f'<p class="help">{escape(param.help)}</p>' if param.help else ""
+    inner = "".join(
+        render_field(
+            form_field(field, param),
+            fields,
+            errors.get(form_field(field, param).name),
+            submitted,
+            title_case(field.name),
+        )
+        for field in param.fields
+    )
+    error = errors.get(param.name)
+    error_html = f'<p class="field-error" role="alert">{escape(error)}</p>' if error else ""
+    legend = f"<legend>{escape(title_case(param.name))}{marker}</legend>"
+    return f'<fieldset class="field model">{legend}{help_html}{inner}{error_html}</fieldset>'
+
+
+def form_field(field: Param, model: Param) -> Param:
+    # A field of an optional model is only needed once the model is filled in, so the form doesn't demand it.
+    default = None if field.required and not model.required else field.default
+    return replace(field, name=f"{model.name}.{field.name}", default=default)
+
+
+def render_field(param: Param, fields: Fields, error: str | None, submitted: bool = False, label: str = "") -> str:
+    label = escape(label or title_case(param.name))
     marker = ' <span class="required">*</span>' if param.required and param.kind != "bool" else ""
     name = escape(param.name)
     help_html = f'<p class="help" id="{name}-help">{escape(param.help)}</p>' if param.help else ""

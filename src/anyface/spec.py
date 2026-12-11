@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import enum
 import inspect
 import re
@@ -46,6 +47,8 @@ class Param:
     item_kind: str | None = None
     optional: bool = False
     container: type = list
+    # The inputs of a dataclass or Pydantic model parameter, one per field.
+    fields: tuple[Param, ...] = ()
 
     @property
     def required(self) -> bool:
@@ -56,10 +59,41 @@ class Param:
         return [choice_label(choice) for choice in self.choices]
 
     def convert(self, value: Any) -> Any:
+        if self.kind == "model":
+            return self.build_model(value)
         if self.kind == "list":
             items = value if isinstance(value, CONTAINERS) else [value]
             return self.container(convert_value(item, self.item_kind, self.name) for item in items)
         return convert_value(value, self.kind, self.name, self.choices)
+
+    def build_model(self, value: Any) -> Any:
+        if isinstance(value, self.base_type):
+            return value
+        if hasattr(value, "model_dump"):
+            # The MCP SDK passes nested objects on as the validated schema model, not as a dict.
+            value = value.model_dump()
+        if not isinstance(value, dict):
+            names = ", ".join(field.name for field in self.fields)
+            raise ConversionError(f"{self.name}: expected an object with the fields {names}")
+
+        values = {}
+        for field in self.fields:
+            if field.name in value:
+                given = value[field.name]
+                try:
+                    values[field.name] = None if given is None else field.convert(given)
+                except ConversionError as error:
+                    raise ConversionError(f"{self.name}.{error}") from None
+            elif isinstance(self.default, self.base_type):
+                values[field.name] = getattr(self.default, field.name)
+            elif field.required:
+                raise ConversionError(f"{self.name}.{field.name}: this field is required")
+            # Otherwise the class fills in its own default, so a default_factory still makes a fresh value.
+        try:
+            return self.base_type(**values)
+        except (TypeError, ValueError) as error:
+            # A __post_init__ check or a Pydantic validator can still refuse the values.
+            raise ConversionError(model_error(self.name, error)) from None
 
 
 @dataclass(frozen=True)
@@ -111,8 +145,24 @@ def build_spec(func: Callable[..., Any]) -> FunctionSpec:
             continue
         params.append(build_param(parameter, annotation, docstring_help.get(parameter.name, "")))
 
+    check_flags_are_unique(func.__name__, params)
     summary = intro.split("\n\n")[0].replace("\n", " ").strip()
     return FunctionSpec(func.__name__, func, summary, intro, tuple(params), progress_param)
+
+
+def option_name(param: Param, owner: Param | None = None) -> str:
+    # A model's fields become options named after the parameter, such as --size-width.
+    name = f"{owner.name}_{param.name}" if owner else param.name
+    return "--" + name.replace("_", "-")
+
+
+def check_flags_are_unique(function: str, params: list[Param]) -> None:
+    seen: set[str] = set()
+    for param in params:
+        for flag in [option_name(param), *(option_name(field, param) for field in param.fields)]:
+            if flag in seen:
+                raise UnsupportedTypeError(f"{function}(): two inputs would both use the option {flag}.")
+            seen.add(flag)
 
 
 def build_param(parameter: inspect.Parameter, annotation: Any, docstring_help: str) -> Param:
@@ -123,6 +173,12 @@ def build_param(parameter: inspect.Parameter, annotation: Any, docstring_help: s
     annotation, optional = split_optional(annotation)
     # Optional[Annotated[str, "help"]] keeps its help text inside the Optional.
     annotation, inner_help = split_annotated(annotation)
+    help_text = outer_help or inner_help or docstring_help
+    if is_model(annotation):
+        fields = model_params(annotation, parameter.name, parameter.default)
+        return Param(
+            parameter.name, "model", annotation, parameter.default, help_text, optional=optional, fields=fields
+        )
     kind, base_type, choices, item_kind = classify(annotation, parameter.name)
 
     return Param(
@@ -130,12 +186,73 @@ def build_param(parameter: inspect.Parameter, annotation: Any, docstring_help: s
         kind=kind,
         base_type=base_type,
         default=parameter.default,
-        help=outer_help or inner_help or docstring_help,
+        help=help_text,
         choices=choices,
         item_kind=item_kind,
         optional=optional,
         container=container_of(annotation) if kind == "list" else list,
     )
+
+
+def model_error(name: str, error: Exception) -> str:
+    # Pydantic lists each problem with where it happened; one short line per problem reads better.
+    problems = error.errors() if hasattr(error, "errors") else None
+    if not problems:
+        return f"{name}: {error}"
+    return "; ".join(f"{'.'.join(map(str, [name, *problem['loc']]))}: {problem['msg']}" for problem in problems)
+
+
+def is_model(annotation: Any) -> bool:
+    if not inspect.isclass(annotation):
+        return False
+    # Pydantic models are recognised by their methods, so the core never has to import pydantic.
+    return dataclasses.is_dataclass(annotation) or (
+        hasattr(annotation, "model_fields") and hasattr(annotation, "model_validate")
+    )
+
+
+def model_params(model: type, owner: str, default: Any) -> tuple[Param, ...]:
+    # With a model instance as the default, its values become the fields' defaults.
+    instance = default if isinstance(default, model) else None
+    params = []
+    for name, annotation, field_default, help_text in model_fields(model):
+        if instance is not None:
+            field_default = getattr(instance, name)
+        field = build_param(
+            inspect.Parameter(name, inspect.Parameter.KEYWORD_ONLY, default=field_default), annotation, help_text
+        )
+        if field.kind == "model":
+            raise UnsupportedTypeError(
+                f"Parameter '{owner}': {model.__name__}.{name} is a model too, and models inside models "
+                "are not supported yet."
+            )
+        params.append(field)
+    return tuple(params)
+
+
+def model_fields(model: type) -> list[tuple[str, Any, Any, str]]:
+    if dataclasses.is_dataclass(model):
+        hints = typing.get_type_hints(model, include_extras=True)
+        fields = []
+        for field in dataclasses.fields(model):
+            if not field.init:
+                continue
+            if field.default is not dataclasses.MISSING:
+                default = field.default
+            elif field.default_factory is not dataclasses.MISSING:
+                default = field.default_factory()
+            else:
+                default = EMPTY
+            fields.append((field.name, hints.get(field.name, EMPTY), default, ""))
+        return fields
+
+    fields = []
+    for name, info in model.model_fields.items():
+        default = EMPTY if info.is_required() else info.get_default(call_default_factory=True)
+        # Pydantic moves Annotated metadata, such as a help string, out of the type into info.metadata.
+        help_text = info.description or " ".join(item for item in info.metadata if isinstance(item, str))
+        fields.append((name, info.annotation, default, help_text))
+    return fields
 
 
 def split_annotated(annotation: Any) -> tuple[Any, str]:

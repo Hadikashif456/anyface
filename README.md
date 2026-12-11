@@ -213,7 +213,22 @@ app.run(["--web", "--port", "9000"])
 | `list[str]`, `list[int]`, `list[float]` | several values | one item per line | array |
 | `list[Path]` | several paths | multi-file upload | array of paths |
 | `tuple[X, ...]`, `set[X]`, `frozenset[X]` | like a list | like a list | array |
+| a dataclass or Pydantic model | `--size-width` per field | grouped fields | object |
 | `X \| None` or `Optional[X]` | optional | optional | nullable |
+
+A dataclass or Pydantic model parameter gets one input per field, and the function receives an instance of it:
+
+```python
+@dataclass
+class Size:
+    width: Annotated[int, "Width in pixels."]
+    height: int = 600
+
+@anyface
+def resize(image: Path, size: Size) -> Path: ...
+```
+
+On the command line each field is an option named after the parameter (`--size-width 800 --size-height 400`), the web form groups the fields under the parameter's name, and the REST API and MCP take a nested object (`{"size": {"width": 800}}`). Defaults come from the class, or from a default instance such as `size: Size = Size(800, 600)`. Pydantic validators and `__post_init__` checks run as usual, and their errors are shown like any other input error. Fields can use every type in the table except another model.
 
 Tuples and sets take the same values as a list, and the function gets back the type it asked for, so a `set[str]` drops repeated items. Fixed-length tuples such as `tuple[int, int]` are not supported yet.
 
@@ -318,8 +333,10 @@ Yes, with `--token-env` and behind a TLS proxy, or on a VPN. See [Requiring a to
 
 ## `9` [Roadmap](#9-roadmap)
 
-- [ ] Pydantic models and dataclasses as parameters
-- [ ] Progress reporting for long-running functions in the web form
+- [x] Pydantic models and dataclasses as parameters
+- [x] Progress reporting for long-running functions in the web form
+- [ ] Enforce min, max and length limits from `Annotated` metadata (#16)
+- [ ] MCP over Streamable HTTP with `--mcp --http` (#17)
 - [x] Serving `--web` and `--api` from one process
 - [x] Optional token authentication for servers on public addresses
 
