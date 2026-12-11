@@ -5,6 +5,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ## [Unreleased]
 
 ### Added
+- A web form run that takes more than two seconds moves to a page that refreshes every second until it finishes, with no JavaScript. Functions can report real progress through a parameter typed `anyface.Progress`: the web form shows a progress bar, the CLI prints updates to stderr, and MCP clients get progress notifications (#7).
 - Four new examples: a unit converter with an `Enum` dropdown, a QR code generator that returns PNG bytes, Markdown to HTML with a file upload and download, and an `async def` page fetch (#5).
 - `--open` opens the web form, or the API docs for `--api` alone, in your browser once the server is listening. A port that is already taken opens nothing, and with `--reload` the page opens once, not on every restart (#3).
 - The web form offers returned `bytes` as a download, named from their content (`result.png`, `result.pdf`, `result.zip`), so returned images show inline (#14).
@@ -19,6 +20,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Changed
 - Returned `bytes` are written as they are by the CLI when the output is redirected, and sent as base64 by the REST API and MCP, instead of as Python's `b'...'` text.
+- Functions with a positional-only parameter (`def f(x, /)`) are refused with a clear message when they are registered, instead of failing on every call, since anyface passes every value by name.
 
 ### Fixed
 - Web form fields now link their help text and validation errors for screen readers. Thanks to @limeefun (#39).
