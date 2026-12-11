@@ -221,6 +221,8 @@ Datetimes are passed on with or without a timezone, as given. The web picker has
 
 `async def` functions work in every interface. Parameters without a type hint are treated as `str`, or take the type of their default value.
 
+A function can return `bytes`, for an image or a PDF made in memory. The CLI writes them as they are when the output is redirected (`python app.py > out.png`), the web form offers them as a download, and the REST API and MCP send them as base64.
+
 ### Help text
 
 Write help text with `Annotated`:

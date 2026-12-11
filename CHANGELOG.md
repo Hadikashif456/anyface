@@ -15,6 +15,9 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - `--version` prints the version from `anyface.__version__` and exits. Thanks to @interset-wq (#47).
 - `GET /health` (and `HEAD`) on the web form and the REST API returns `{"status": "ok"}` for Docker, Kubernetes and load balancer checks. It works with or without a token and never calls a user function. Thanks to @Furox-Art (#37).
 
+### Changed
+- Returned `bytes` are written as they are by the CLI when the output is redirected, and sent as base64 by the REST API and MCP, instead of as Python's `b'...'` text.
+
 ### Fixed
 - Web form fields now link their help text and validation errors for screen readers. Thanks to @limeefun (#39).
 - The command line shown under a web form result works when a value starts with `-` or an optional list comes before a positional argument. When a list item such as `-a` can't be written for argparse at all, the line is left out instead of shown wrong.
