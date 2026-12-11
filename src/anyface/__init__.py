@@ -2,7 +2,7 @@ from anyface.app import App
 from anyface.progress import Progress
 from anyface.spec import ConversionError, FunctionSpec, Param, UnsupportedTypeError, build_spec
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"
 
 anyface = App()
 run = anyface.run
