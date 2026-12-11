@@ -14,6 +14,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Fixed
 - Web form fields now link their help text and validation errors for screen readers. Thanks to @limeefun (#39).
+- The command line shown under a web form result works when a value starts with `-` or an optional list comes before a positional argument. When a list item such as `-a` can't be written for argparse at all, the line is left out instead of shown wrong.
 
 ## [0.2.0] - 2026-12-09
 
