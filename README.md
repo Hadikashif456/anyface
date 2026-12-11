@@ -126,7 +126,7 @@ ruff check .
 | Run with | Result |
 | --- | --- |
 | *(no flag)* | A command line. Required parameters are positional and the rest are `--options`. Booleans become `--flag` / `--no-flag`. Several functions become subcommands. |
-| `--web` | A web form. `Path` becomes a file upload and choices become dropdowns. Returned images show inline, and returned files can be downloaded. |
+| `--web` | A web form. `Path` becomes a file upload and choices become dropdowns. A returned `Path`, `bytes` or list of files can be downloaded, and images show inline. |
 | `--api` | A REST API. Each function becomes `POST /<function>` with a JSON body, and interactive docs are at `/docs`. |
 | `--mcp` | An MCP server over stdio, for Claude, Cursor and other MCP clients. |
 
@@ -220,6 +220,8 @@ Tuples and sets take the same values as a list, and the function gets back the t
 Datetimes are passed on with or without a timezone, as given. The web picker has no timezone, so it starts blank for a timezone-aware default, and a blank field uses that default.
 
 `async def` functions work in every interface. Parameters without a type hint are treated as `str`, or take the type of their default value.
+
+A function can return `bytes`, for an image or a PDF made in memory. The CLI writes them as they are when the output is redirected (`python app.py > out.png`), the web form offers them as a download, and the REST API and MCP send them as base64.
 
 ### Help text
 

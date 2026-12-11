@@ -5,6 +5,8 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ## [Unreleased]
 
 ### Added
+- The web form offers returned `bytes` as a download, named from their content (`result.png`, `result.pdf`, `result.zip`), so returned images show inline (#14).
+- Each existing file in a returned list gets its own download link and image preview in the web form. Other items in the list are still shown as text (#15).
 - `tuple[X, ...]`, `set[X]` and `frozenset[X]` parameters work like lists in every interface, and the function receives the type it asked for (#13).
 - Pre-commit hooks for contributors (`pre-commit install`) that run the same ruff checks as CI, plus whitespace, end-of-file and YAML checks. Thanks to @Mustikx (#27).
 - Parameter help text is also read from `Annotated[..., Field(description="...")]` (pydantic) and `Annotated[..., Doc("...")]` (`typing_extensions`), in the command line, web form, REST API and MCP tools. A plain string still wins if a parameter has both, and the core still imports without pydantic. Thanks to @guestgituser67 (#56).
@@ -12,6 +14,9 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - Each web form result shows the same call as a command line, and as a `curl` request with `--web --api`, so a run that worked in the browser can go straight into a script. The token is read from its environment variable and never shown. Thanks to @mrigankad (#48).
 - `--version` prints the version from `anyface.__version__` and exits. Thanks to @interset-wq (#47).
 - `GET /health` (and `HEAD`) on the web form and the REST API returns `{"status": "ok"}` for Docker, Kubernetes and load balancer checks. It works with or without a token and never calls a user function. Thanks to @Furox-Art (#37).
+
+### Changed
+- Returned `bytes` are written as they are by the CLI when the output is redirected, and sent as base64 by the REST API and MCP, instead of as Python's `b'...'` text.
 
 ### Fixed
 - Web form fields now link their help text and validation errors for screen readers. Thanks to @limeefun (#39).

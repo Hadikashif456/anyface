@@ -34,6 +34,15 @@ from anyface.spec import ConversionError, FunctionSpec, Param, choice_label
 
 PAGE = Template(resources.files("anyface").joinpath("templates/page.html").read_text(encoding="utf-8"))
 IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".bmp"}
+# The first bytes of common formats, so returned bytes get a name that previews and opens correctly.
+FILE_SIGNATURES = (
+    (b"\x89PNG\r\n\x1a\n", ".png"),
+    (b"\xff\xd8\xff", ".jpg"),
+    (b"GIF87a", ".gif"),
+    (b"GIF89a", ".gif"),
+    (b"%PDF-", ".pdf"),
+    (b"PK\x03\x04", ".zip"),
+)
 MAX_BODY_BYTES = 200 * 1024 * 1024
 SESSION_COOKIE = "anyface_session"
 OPEN_PATHS = {"/login", "/favicon.ico", "/health"}
@@ -221,18 +230,27 @@ class WebApp:
         return f'<div class="commands"><h3>Run it again</h3>{"".join(parts)}</div>'
 
     def result_box(self, result: Any, commands_html: str = "") -> str:
-        parts = []
-        if isinstance(result, Path) and result.is_file():
-            token = secrets.token_urlsafe(16)
-            self.downloads[token] = result
-            link = f"/download/{token}"
-            if result.suffix.lower() in IMAGE_SUFFIXES:
-                parts.append(f'<img src="{link}" alt="{escape(result.name)}">')
-            parts.append(f'<a href="{link}" download="{escape(result.name)}">Download {escape(result.name)}</a>')
+        if is_file_result(result):
+            parts = [self.file_link(result)]
+        elif isinstance(result, (list, tuple)) and any(is_file_result(item) for item in result):
+            # Each file gets its own link; anything else in the list is still shown as text.
+            parts = [self.file_link(item) if is_file_result(item) else text_block(item) for item in result]
         else:
-            text = to_text(result)
-            parts.append(f"<pre>{escape(text)}</pre>" if text is not None else "<p>Done.</p>")
+            parts = [text_block(result)]
         return f'<section class="card result"><h2>Result</h2>{"".join(parts)}{commands_html}</section>'
+
+    def file_link(self, result: Path | bytes) -> str:
+        file = result if isinstance(result, Path) else self.save_result_bytes(bytes(result))
+        token = secrets.token_urlsafe(16)
+        self.downloads[token] = file
+        link = f"/download/{token}"
+        name = escape(file.name)
+        image = f'<img src="{link}" alt="{name}">' if file.suffix.lower() in IMAGE_SUFFIXES else ""
+        return f'<div class="file">{image}<a href="{link}" download="{name}">Download {name}</a></div>'
+
+    def save_result_bytes(self, content: bytes) -> Path:
+        # Kept in the app's private folder next to uploads, and removed with it when the server stops.
+        return self.save_upload("result" + guess_suffix(content), content)
 
     def form_page(
         self,
@@ -274,6 +292,24 @@ class WebApp:
 
 def is_file_input(param: Param) -> bool:
     return param.kind == "path" or (param.kind == "list" and param.item_kind == "path")
+
+
+def is_file_result(value: Any) -> bool:
+    return isinstance(value, (bytes, bytearray)) or (isinstance(value, Path) and value.is_file())
+
+
+def guess_suffix(content: bytes) -> str:
+    for signature, suffix in FILE_SIGNATURES:
+        if content.startswith(signature):
+            return suffix
+    if content[:4] == b"RIFF" and content[8:12] == b"WEBP":
+        return ".webp"
+    return ".bin"
+
+
+def text_block(value: Any) -> str:
+    text = to_text(value)
+    return f"<pre>{escape(text)}</pre>" if text is not None else "<p>Done.</p>"
 
 
 def render_field(param: Param, fields: Fields, error: str | None, submitted: bool = False) -> str:
