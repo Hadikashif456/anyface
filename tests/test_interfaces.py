@@ -593,6 +593,67 @@ def test_mcp_tools_send_progress_notifications():
     assert updates == [(1, 2, "item 1"), (2, 2, "item 2")]
 
 
+def test_dataclass_and_pydantic_parameters_work_in_every_interface(capsys):
+    from dataclasses import dataclass
+
+    from fastapi.testclient import TestClient
+    from pydantic import BaseModel, field_validator
+
+    from anyface.mcp_server import create_mcp
+    from anyface.rest import create_api
+
+    @dataclass
+    class Size:
+        width: int
+        height: int = 600
+        sharpen: bool = False
+
+    class Window(BaseModel):
+        start: date
+        days: int = 7
+
+        @field_validator("days")
+        @classmethod
+        def at_least_one(cls, value: int) -> int:
+            if value < 1:
+                raise ValueError("needs at least one day")
+            return value
+
+    app = App()
+
+    @app
+    def plan(size: Size, window: Window | None = None) -> str:
+        shown = f"{size.width}x{size.height} sharpen={size.sharpen}"
+        return f"{shown} {window.start} +{window.days}" if window else shown
+
+    app.run(["--size-width", "800", "--size-sharpen", "--window-start", "2026-01-02"])
+    assert capsys.readouterr().out == "800x600 sharpen=True 2026-01-02 +7\n"
+    with pytest.raises(SystemExit):
+        app.run(["--size-width", "8", "--window-start", "2026-01-02", "--window-days", "0"])
+    assert "window.days: Value error, needs at least one day" in capsys.readouterr().err
+
+    specs = list(app.specs.values())
+    with closing(WebApp(specs, "Tools", command=["python", "app.py"])) as web:
+        page = web.handle_get("/").body.decode()
+        assert page.count("<fieldset") == 2 and 'name="size.width"' in page and 'name="window.start"' in page
+        posted = web.handle_post("/run/plan", "application/x-www-form-urlencoded", b"size.width=7").body.decode()
+        assert "7x600 sharpen=False" in posted and "python app.py --size-width 7" in unescape(posted)
+        missing = web.handle_post("/run/plan", "application/x-www-form-urlencoded", b"size.width=7&window.days=2")
+        assert 'id="window.start-error"' in missing.body.decode()
+
+    client = TestClient(create_api(specs, "Tools"), base_url="http://localhost")
+    answer = client.post("/plan", json={"size": {"width": 3}, "window": {"start": "2026-01-02", "days": 2}})
+    assert answer.json() == {"result": "3x600 sharpen=False 2026-01-02 +2"}
+    assert (
+        client.post("/plan", json={"size": {"width": 3}, "window": {"start": "2026-01-02", "days": 0}}).status_code
+        == 422
+    )
+
+    server = create_mcp(specs, "Tools")
+    result = asyncio.run(server.call_tool("plan", {"size": {"width": 5, "sharpen": True}}))
+    assert "5x600 sharpen=True" in str(result)
+
+
 def test_set_and_tuple_parameters_arrive_as_their_own_type(capsys):
     from fastapi.testclient import TestClient
 

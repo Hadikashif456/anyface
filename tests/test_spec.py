@@ -162,6 +162,48 @@ def test_tuples_and_sets_work_like_lists_and_keep_their_type():
         build_spec(fixed)
 
 
+def test_dataclass_parameters_become_one_input_per_field():
+    from dataclasses import dataclass, field
+
+    @dataclass
+    class Size:
+        width: Annotated[int, "Width in pixels."]
+        height: int = 600
+        tags: list[str] = field(default_factory=list)
+
+    def resize(size: Size, margin: Size = Size(10, 20)):
+        pass
+
+    size, margin = build_spec(resize).params
+    assert size.kind == "model" and [f.name for f in size.fields] == ["width", "height", "tags"]
+    assert size.fields[0].help == "Width in pixels." and size.fields[0].required
+    assert [f.default for f in margin.fields] == [10, 20, []]
+
+    built = size.convert({"width": "800", "tags": ["a"]})
+    assert built == Size(800, 600, ["a"])
+    assert size.convert({"width": 1}).tags is not size.convert({"width": 1}).tags
+    assert margin.convert({"height": 5}) == Size(10, 5)
+    with pytest.raises(ConversionError, match=r"size\.width: this field is required"):
+        size.convert({"height": 1})
+    with pytest.raises(ConversionError, match=r"size\.width"):
+        size.convert({"width": "wide"})
+
+    @dataclass
+    class Box:
+        size: Size
+
+    def nested(box: Box):
+        pass
+
+    def clash(size: Size, size_width: int):
+        pass
+
+    with pytest.raises(UnsupportedTypeError, match="models inside models"):
+        build_spec(nested)
+    with pytest.raises(UnsupportedTypeError, match="--size-width"):
+        build_spec(clash)
+
+
 def test_a_progress_parameter_is_filled_in_and_never_an_input():
     from anyface import Progress
 
