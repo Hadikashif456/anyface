@@ -162,6 +162,29 @@ def test_tuples_and_sets_work_like_lists_and_keep_their_type():
         build_spec(fixed)
 
 
+def test_a_progress_parameter_is_filled_in_and_never_an_input():
+    from anyface import Progress
+
+    seen = []
+
+    def crunch(count: int, progress: Progress) -> int:
+        for done in range(1, count + 1):
+            progress(done, count, f"step {done}")
+        return count
+
+    spec = build_spec(crunch)
+    assert [param.name for param in spec.params] == ["count"] and spec.progress_param == "progress"
+    assert spec.call({"count": 2}, Progress(lambda *update: seen.append(update))) == 2
+    assert seen == [(1, 2, "step 1"), (2, 2, "step 2")]
+    assert spec.call({"count": 1}) == 1
+
+    def positional(value: int, /):
+        pass
+
+    with pytest.raises(UnsupportedTypeError, match="positional-only"):
+        build_spec(positional)
+
+
 def test_async_functions_are_awaited():
     async def double(number: int) -> int:
         return number * 2

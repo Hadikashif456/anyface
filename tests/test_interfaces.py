@@ -522,6 +522,77 @@ def test_returned_bytes_are_raw_on_the_cli_and_base64_in_the_api(capsysbinary):
     assert base64.b64decode(client.post("/blob", json={}).json()["result"]) == b"\x00\xffdata"
 
 
+def progress_app(release=None) -> App:
+    from anyface import Progress
+
+    app = App()
+
+    @app
+    def crunch(count: int, progress: Progress) -> str:
+        for done in range(1, count + 1):
+            progress(done, count, f"item {done}")
+            if release is not None:
+                release.wait(5)
+        return f"crunched {count}"
+
+    return app
+
+
+def test_cli_prints_progress_to_stderr_and_the_result_to_stdout(capsys):
+    progress_app().run(["2"])
+    output = capsys.readouterr()
+    assert output.out == "crunched 2\n"
+    assert output.err == "anyface: 1/2 (50%) item 1\nanyface: 2/2 (100%) item 2\n"
+
+
+def test_web_form_follows_a_slow_run_on_a_refreshing_page():
+    import threading
+
+    release = threading.Event()
+    with closing(WebApp(list(progress_app(release).specs.values()), "Tools")) as web:
+        web.wait_seconds = 0.2
+        answer = web.handle_post("/run/crunch", "application/x-www-form-urlencoded", b"count=3")
+        assert answer.status == 303
+        location = dict(answer.headers)["Location"]
+        assert location.startswith("/jobs/")
+
+        running = web.handle_get(location).body.decode()
+        assert '<meta http-equiv="refresh" content="1">' in running
+        assert '<progress value="1" max="3"></progress>' in running and "1/3 (33%) item 1" in running
+
+        release.set()
+        job = web.jobs[location.removeprefix("/jobs/")]
+        assert job.finished.wait(5)
+        finished = web.handle_get(location).body.decode()
+        assert "crunched 3" in finished and "refresh" not in finished
+        assert 'value="3"' in finished
+        assert web.handle_get("/jobs/unknown").status == 404
+
+
+def test_mcp_tools_send_progress_notifications():
+    mcp = pytest.importorskip("mcp")
+    if not hasattr(mcp, "Client"):
+        pytest.skip("the in-process MCP client needs MCP SDK 2")
+
+    from anyface.mcp_server import create_mcp
+
+    server = create_mcp(list(progress_app().specs.values()), "Tools")
+    updates = []
+
+    async def record(done, total, message):
+        updates.append((done, total, message))
+
+    async def call():
+        async with mcp.Client(server) as client:
+            tools = await client.list_tools()
+            assert list(tools.tools[0].input_schema["properties"]) == ["count"]
+            return await client.call_tool("crunch", {"count": 2}, progress_callback=record)
+
+    result = asyncio.run(call())
+    assert "crunched 2" in str(result)
+    assert updates == [(1, 2, "item 1"), (2, 2, "item 2")]
+
+
 def test_set_and_tuple_parameters_arrive_as_their_own_type(capsys):
     from fastapi.testclient import TestClient
 
