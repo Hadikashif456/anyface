@@ -126,7 +126,7 @@ ruff check .
 | Run with | Result |
 | --- | --- |
 | *(no flag)* | A command line. Required parameters are positional and the rest are `--options`. Booleans become `--flag` / `--no-flag`. Several functions become subcommands. |
-| `--web` | A web form. `Path` becomes a file upload and choices become dropdowns. Returned images show inline, and returned files can be downloaded. |
+| `--web` | A web form. `Path` becomes a file upload and choices become dropdowns. A returned `Path`, `bytes` or list of files can be downloaded, and images show inline. |
 | `--api` | A REST API. Each function becomes `POST /<function>` with a JSON body, and interactive docs are at `/docs`. |
 | `--mcp` | An MCP server over stdio, for Claude, Cursor and other MCP clients. |
 
