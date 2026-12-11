@@ -473,6 +473,238 @@ def test_web_result_commands_follow_the_mode():
         assert "Run it again" not in plain
 
 
+def test_web_form_offers_returned_bytes_and_each_returned_file_as_downloads(tmp_path):
+    png = b"\x89PNG\r\n\x1a\n" + b"pixels"
+    first, second = tmp_path / "one.txt", tmp_path / "two.csv"
+    first.write_text("1")
+    second.write_text("2")
+
+    app = App()
+
+    @app
+    def picture() -> bytes:
+        return png
+
+    @app
+    def split() -> list:
+        return [first, second, "not a file"]
+
+    with closing(WebApp(list(app.specs.values()), "Tools")) as web:
+        page = web.handle_post("/run/picture", "application/x-www-form-urlencoded", b"").body.decode()
+        assert '<img src="/download/' in page and 'download="result.png"' in page
+        download = web.handle_get(re.search(r'href="(/download/[^"]+)"', page)[1])
+        assert download.body == png and download.headers[0][1].startswith("attachment")
+
+        page = web.handle_post("/run/split", "application/x-www-form-urlencoded", b"").body.decode()
+        links = re.findall(r'href="(/download/[^"]+)" download="([^"]+)"', page)
+        assert [name for _, name in links] == ["one.txt", "two.csv"]
+        assert [web.handle_get(link).body for link, _ in links] == [b"1", b"2"]
+        assert "<pre>not a file</pre>" in page and "<img" not in page
+
+
+def test_returned_bytes_are_raw_on_the_cli_and_base64_in_the_api(capsysbinary):
+    import base64
+
+    from fastapi.testclient import TestClient
+
+    from anyface.rest import create_api
+
+    app = App()
+
+    @app
+    def blob() -> bytes:
+        return b"\x00\xffdata"
+
+    app.run([])
+    assert capsysbinary.readouterr().out == b"\x00\xffdata"
+
+    client = TestClient(create_api(list(app.specs.values()), "Tools"), base_url="http://localhost")
+    assert base64.b64decode(client.post("/blob", json={}).json()["result"]) == b"\x00\xffdata"
+
+
+def progress_app(release=None) -> App:
+    from anyface import Progress
+
+    app = App()
+
+    @app
+    def crunch(count: int, progress: Progress) -> str:
+        for done in range(1, count + 1):
+            progress(done, count, f"item {done}")
+            if release is not None:
+                release.wait(5)
+        return f"crunched {count}"
+
+    return app
+
+
+def test_cli_prints_progress_to_stderr_and_the_result_to_stdout(capsys):
+    progress_app().run(["2"])
+    output = capsys.readouterr()
+    assert output.out == "crunched 2\n"
+    assert output.err == "anyface: 1/2 (50%) item 1\nanyface: 2/2 (100%) item 2\n"
+
+
+def test_web_form_follows_a_slow_run_on_a_refreshing_page():
+    import threading
+
+    release = threading.Event()
+    with closing(WebApp(list(progress_app(release).specs.values()), "Tools")) as web:
+        web.wait_seconds = 0.2
+        answer = web.handle_post("/run/crunch", "application/x-www-form-urlencoded", b"count=3")
+        assert answer.status == 303
+        location = dict(answer.headers)["Location"]
+        assert location.startswith("/jobs/")
+
+        running = web.handle_get(location).body.decode()
+        assert '<meta http-equiv="refresh" content="1">' in running
+        assert '<progress value="1" max="3"></progress>' in running and "1/3 (33%) item 1" in running
+
+        release.set()
+        job = web.jobs[location.removeprefix("/jobs/")]
+        assert job.finished.wait(5)
+        finished = web.handle_get(location).body.decode()
+        assert "crunched 3" in finished and "refresh" not in finished
+        assert 'value="3"' in finished
+        assert web.handle_get("/jobs/unknown").status == 404
+
+
+def test_mcp_tools_send_progress_notifications():
+    mcp = pytest.importorskip("mcp")
+    if not hasattr(mcp, "Client"):
+        pytest.skip("the in-process MCP client needs MCP SDK 2")
+
+    from anyface.mcp_server import create_mcp
+
+    server = create_mcp(list(progress_app().specs.values()), "Tools")
+    updates = []
+
+    async def record(done, total, message):
+        updates.append((done, total, message))
+
+    async def call():
+        async with mcp.Client(server) as client:
+            tools = await client.list_tools()
+            assert list(tools.tools[0].input_schema["properties"]) == ["count"]
+            return await client.call_tool("crunch", {"count": 2}, progress_callback=record)
+
+    result = asyncio.run(call())
+    assert "crunched 2" in str(result)
+    assert updates == [(1, 2, "item 1"), (2, 2, "item 2")]
+
+
+def test_dataclass_and_pydantic_parameters_work_in_every_interface(capsys):
+    from dataclasses import dataclass
+
+    from fastapi.testclient import TestClient
+    from pydantic import BaseModel, field_validator
+
+    from anyface.mcp_server import create_mcp
+    from anyface.rest import create_api
+
+    @dataclass
+    class Size:
+        width: int
+        height: int = 600
+        sharpen: bool = False
+
+    class Window(BaseModel):
+        start: date
+        days: int = 7
+
+        @field_validator("days")
+        @classmethod
+        def at_least_one(cls, value: int) -> int:
+            if value < 1:
+                raise ValueError("needs at least one day")
+            return value
+
+    app = App()
+
+    @app
+    def plan(size: Size, window: Window | None = None) -> str:
+        shown = f"{size.width}x{size.height} sharpen={size.sharpen}"
+        return f"{shown} {window.start} +{window.days}" if window else shown
+
+    app.run(["--size-width", "800", "--size-sharpen", "--window-start", "2026-01-02"])
+    assert capsys.readouterr().out == "800x600 sharpen=True 2026-01-02 +7\n"
+    with pytest.raises(SystemExit):
+        app.run(["--size-width", "8", "--window-start", "2026-01-02", "--window-days", "0"])
+    assert "window.days: Value error, needs at least one day" in capsys.readouterr().err
+
+    specs = list(app.specs.values())
+    with closing(WebApp(specs, "Tools", command=["python", "app.py"])) as web:
+        page = web.handle_get("/").body.decode()
+        assert page.count("<fieldset") == 2 and 'name="size.width"' in page and 'name="window.start"' in page
+        posted = web.handle_post("/run/plan", "application/x-www-form-urlencoded", b"size.width=7").body.decode()
+        assert "7x600 sharpen=False" in posted and "python app.py --size-width 7" in unescape(posted)
+        missing = web.handle_post("/run/plan", "application/x-www-form-urlencoded", b"size.width=7&window.days=2")
+        assert 'id="window.start-error"' in missing.body.decode()
+
+    client = TestClient(create_api(specs, "Tools"), base_url="http://localhost")
+    answer = client.post("/plan", json={"size": {"width": 3}, "window": {"start": "2026-01-02", "days": 2}})
+    assert answer.json() == {"result": "3x600 sharpen=False 2026-01-02 +2"}
+    assert (
+        client.post("/plan", json={"size": {"width": 3}, "window": {"start": "2026-01-02", "days": 0}}).status_code
+        == 422
+    )
+
+    server = create_mcp(specs, "Tools")
+    result = asyncio.run(server.call_tool("plan", {"size": {"width": 5, "sharpen": True}}))
+    assert "5x600 sharpen=True" in str(result)
+
+
+def test_set_and_tuple_parameters_arrive_as_their_own_type(capsys):
+    from fastapi.testclient import TestClient
+
+    from anyface.rest import create_api
+
+    app = App()
+
+    @app
+    def describe(names: set[str], sizes: tuple[int, ...] = (1, 2)) -> str:
+        return f"{type(names).__name__} {sorted(names)} {type(sizes).__name__} {sizes}"
+
+    app.run(["a", "b", "a", "--sizes", "3", "4"])
+    assert capsys.readouterr().out == "set ['a', 'b'] tuple (3, 4)\n"
+
+    specs = list(app.specs.values())
+    with closing(WebApp(specs, "Tools")) as web:
+        page = web.handle_post("/run/describe", "application/x-www-form-urlencoded", b"names=x%0Ay%0Ax&sizes=5")
+        assert "set [&#x27;x&#x27;, &#x27;y&#x27;] tuple (5,)" in page.body.decode()
+
+    client = TestClient(create_api(specs, "Tools"), base_url="http://localhost")
+    response = client.post("/describe", json={"names": ["b", "b"]})
+    assert response.json() == {"result": "set ['b'] tuple (1, 2)"}
+
+
+def test_cli_command_survives_dashes_and_list_options():
+    import shlex
+
+    from anyface.cli import build_parser
+    from anyface.commands import cli_command
+
+    app = App()
+
+    @app
+    def greet(name: str, prefix: str = "Hi", tags: list[str] | None = None) -> str:
+        return name
+
+    spec = app.specs["greet"]
+    cases = [
+        {"name": "-bob", "prefix": "-x", "tags": None},
+        {"name": "bob", "prefix": "Hi", "tags": ["a", "b"]},
+        {"name": "bob", "prefix": "Hi", "tags": ["-1", "2.5"]},
+    ]
+    for values in cases:
+        line = cli_command(["prog"], spec, values, subcommand=False)
+        args = build_parser([spec], "prog").parse_args(shlex.split(line)[1:])
+        assert vars(args) == values, line
+
+    # argparse can't take "-a" as a list item at all, so no command is offered.
+    assert cli_command(["prog"], spec, {"name": "bob", "prefix": "Hi", "tags": ["-a"]}, subcommand=False) is None
+
+
 def test_web_result_hides_commands_for_uploaded_files():
     specs = list(make_app().specs.values())
     boundary = "x"

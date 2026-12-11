@@ -92,12 +92,31 @@ def add_route(api: Any, spec: FunctionSpec, show_errors: bool, dependencies: lis
     )(endpoint)
 
 
-def serve_api(specs: list[FunctionSpec], title: str, host: str, port: int, token: str | None = None) -> None:
+def serve_api(
+    specs: list[FunctionSpec],
+    title: str,
+    host: str,
+    port: int,
+    token: str | None = None,
+    open_browser: bool = False,
+) -> None:
+    from anyface.web import local_url
+
+    app = create_api(specs, title, bind_host=host, token=token)
+    warn_if_public(host, "REST API", protected=token is not None)
+    print(f"anyface: REST API running at http://{host}:{port}  (docs at /docs, Ctrl+C to stop)")
+    run_server(app, host, port, open_url=local_url(host, port) + "/docs" if open_browser else None)
+
+
+def run_server(app: Any, host: str, port: int, open_url: str | None = None) -> None:
     try:
         import uvicorn
     except ImportError as error:
         raise SystemExit(INSTALL_HINT) from error
 
-    warn_if_public(host, "REST API", protected=token is not None)
-    print(f"anyface: REST API running at http://{host}:{port}  (docs at /docs, Ctrl+C to stop)")
-    uvicorn.run(create_api(specs, title, bind_host=host, token=token), host=host, port=port, log_level="warning")
+    server = uvicorn.Server(uvicorn.Config(app, host=host, port=port, log_level="warning"))
+    if open_url:
+        from anyface.browser import open_when_started
+
+        open_when_started(server, open_url)
+    server.run()

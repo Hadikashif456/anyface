@@ -173,6 +173,88 @@ def test_unsupported_signatures_fail_early_with_a_clear_message():
         build_spec(unknown_type)
 
 
+def test_tuples_and_sets_work_like_lists_and_keep_their_type():
+    def tag(names: set[str], sizes: tuple[int, ...] = (1,), codes: frozenset[float] | None = None):
+        pass
+
+    names, sizes, codes = build_spec(tag).params
+    assert [param.kind for param in (names, sizes, codes)] == ["list", "list", "list"]
+    assert names.convert(["a", "b", "a"]) == {"a", "b"}
+    assert sizes.convert(["3", "4"]) == (3, 4)
+    assert codes.convert([1.5]) == frozenset({1.5})
+
+    def fixed(point: tuple[int, int]):
+        pass
+
+    with pytest.raises(UnsupportedTypeError, match=r"tuple\[X, \.\.\.\]"):
+        build_spec(fixed)
+
+
+def test_dataclass_parameters_become_one_input_per_field():
+    from dataclasses import dataclass, field
+
+    @dataclass
+    class Size:
+        width: Annotated[int, "Width in pixels."]
+        height: int = 600
+        tags: list[str] = field(default_factory=list)
+
+    def resize(size: Size, margin: Size = Size(10, 20)):
+        pass
+
+    size, margin = build_spec(resize).params
+    assert size.kind == "model" and [f.name for f in size.fields] == ["width", "height", "tags"]
+    assert size.fields[0].help == "Width in pixels." and size.fields[0].required
+    assert [f.default for f in margin.fields] == [10, 20, []]
+
+    built = size.convert({"width": "800", "tags": ["a"]})
+    assert built == Size(800, 600, ["a"])
+    assert size.convert({"width": 1}).tags is not size.convert({"width": 1}).tags
+    assert margin.convert({"height": 5}) == Size(10, 5)
+    with pytest.raises(ConversionError, match=r"size\.width: this field is required"):
+        size.convert({"height": 1})
+    with pytest.raises(ConversionError, match=r"size\.width"):
+        size.convert({"width": "wide"})
+
+    @dataclass
+    class Box:
+        size: Size
+
+    def nested(box: Box):
+        pass
+
+    def clash(size: Size, size_width: int):
+        pass
+
+    with pytest.raises(UnsupportedTypeError, match="models inside models"):
+        build_spec(nested)
+    with pytest.raises(UnsupportedTypeError, match="--size-width"):
+        build_spec(clash)
+
+
+def test_a_progress_parameter_is_filled_in_and_never_an_input():
+    from anyface import Progress
+
+    seen = []
+
+    def crunch(count: int, progress: Progress) -> int:
+        for done in range(1, count + 1):
+            progress(done, count, f"step {done}")
+        return count
+
+    spec = build_spec(crunch)
+    assert [param.name for param in spec.params] == ["count"] and spec.progress_param == "progress"
+    assert spec.call({"count": 2}, Progress(lambda *update: seen.append(update))) == 2
+    assert seen == [(1, 2, "step 1"), (2, 2, "step 2")]
+    assert spec.call({"count": 1}) == 1
+
+    def positional(value: int, /):
+        pass
+
+    with pytest.raises(UnsupportedTypeError, match="positional-only"):
+        build_spec(positional)
+
+
 def test_async_functions_are_awaited():
     async def double(number: int) -> int:
         return number * 2

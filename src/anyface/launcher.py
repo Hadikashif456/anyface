@@ -17,7 +17,7 @@ USAGE = "\n".join(
     [
         "usage: anyface TARGET [ARGS...]",
         "       anyface TARGET --web | --api | --web --api | --mcp [--host HOST] [--port PORT] [--token-env NAME]",
-        "                      [--reload]",
+        "                      [--reload] [--open]",
         "       anyface --version",
         "",
         "Turn functions in an existing file or module into a CLI, web form, REST API or MCP tool,",

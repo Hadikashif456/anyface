@@ -80,5 +80,6 @@ def stop(child: subprocess.Popen | None) -> None:
         child.wait()
 
 
-def without_reload(argv: Sequence[str]) -> list[str]:
-    return [arg for arg in argv if arg != "--reload"]
+def child_arguments(argv: Sequence[str]) -> list[str]:
+    # The watcher handles both flags itself; the restarted server must not reload or open a page again.
+    return [arg for arg in argv if arg not in ("--reload", "--open")]

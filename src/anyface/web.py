@@ -6,9 +6,11 @@ import hmac
 import mimetypes
 import secrets
 import tempfile
+import threading
+import time
 import traceback
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from email.parser import BytesParser
 from html import escape
 from http.cookies import SimpleCookie
@@ -21,6 +23,7 @@ from urllib.parse import parse_qs, quote, unquote
 
 from anyface.commands import cli_command, curl_command
 from anyface.output import to_text
+from anyface.progress import Progress, progress_text
 from anyface.security import (
     DEFAULT_TOKEN_ENV,
     bearer_token,
@@ -34,7 +37,21 @@ from anyface.spec import ConversionError, FunctionSpec, Param, choice_label
 
 PAGE = Template(resources.files("anyface").joinpath("templates/page.html").read_text(encoding="utf-8"))
 IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".bmp"}
+# The first bytes of common formats, so returned bytes get a name that previews and opens correctly.
+FILE_SIGNATURES = (
+    (b"\x89PNG\r\n\x1a\n", ".png"),
+    (b"\xff\xd8\xff", ".jpg"),
+    (b"GIF87a", ".gif"),
+    (b"GIF89a", ".gif"),
+    (b"%PDF-", ".pdf"),
+    (b"PK\x03\x04", ".zip"),
+)
 MAX_BODY_BYTES = 200 * 1024 * 1024
+# A run that takes longer than this moves to a page that refreshes until it is done.
+QUICK_RUN_SECONDS = 2.0
+REFRESH_SECONDS = 1
+# Finished runs kept for their result pages; the oldest go first.
+MAX_JOBS = 100
 SESSION_COOKIE = "anyface_session"
 OPEN_PATHS = {"/login", "/favicon.ico", "/health"}
 
@@ -61,6 +78,33 @@ class Response:
     headers: tuple[tuple[str, str], ...] = ()
 
 
+class Job:
+    # One run of a function, in its own thread, so a slow run can be followed from another page.
+    def __init__(self, token: str, spec: FunctionSpec, fields: Fields, values: dict[str, Any]) -> None:
+        self.token = token
+        self.spec = spec
+        self.fields = fields
+        self.values = values
+        self.started = time.monotonic()
+        self.finished = threading.Event()
+        self.result: Any = None
+        self.error: str | None = None
+        self.progress: tuple[float, float | None, str] | None = None
+        self.result_html: str | None = None
+
+    def run(self) -> None:
+        try:
+            self.result = self.spec.call(self.values, Progress(self.report))
+        except Exception as error:
+            traceback.print_exc()
+            self.error = f"{type(error).__name__}: {error}"
+        finally:
+            self.finished.set()
+
+    def report(self, done: float, total: float | None, message: str) -> None:
+        self.progress = (done, total, message)
+
+
 class WebApp:
     def __init__(
         self,
@@ -83,6 +127,9 @@ class WebApp:
         self.token = token
         self.session = session_value(token) if token else None
         self.downloads: dict[str, Path] = {}
+        self.jobs: dict[str, Job] = {}
+        self.jobs_lock = threading.Lock()
+        self.wait_seconds = QUICK_RUN_SECONDS
         self._upload_dir = tempfile.TemporaryDirectory(prefix="anyface-")
         self.upload_dir = Path(self._upload_dir.name)
 
@@ -134,6 +181,8 @@ class WebApp:
             return self.form_page(self.specs[path[5:]])
         if path.startswith("/download/"):
             return self.download(path[10:])
+        if path.startswith("/jobs/"):
+            return self.job_page(path[6:])
         if path == "/favicon.ico":
             return Response(204, b"")
         return not_found()
@@ -151,19 +200,47 @@ class WebApp:
         if errors:
             return self.form_page(spec, fields, errors=errors)
 
-        try:
-            result = spec.call(values)
-        except Exception as error:
-            traceback.print_exc()
-            message = f"{type(error).__name__}: {error}"
-            return self.form_page(spec, fields, result_html=error_box(message))
-        return self.form_page(spec, fields, result_html=self.result_box(result, self.commands_html(spec, values)))
+        job = self.start_job(spec, fields, values)
+        # Quick runs answer this request as before; slow ones move to a page that follows their progress.
+        if job.finished.wait(self.wait_seconds):
+            return self.finished_page(job)
+        return redirect(f"/jobs/{job.token}")
+
+    def start_job(self, spec: FunctionSpec, fields: Fields, values: dict[str, Any]) -> Job:
+        job = Job(secrets.token_urlsafe(16), spec, fields, values)
+        with self.jobs_lock:
+            self.jobs[job.token] = job
+            finished = [token for token, old in self.jobs.items() if old.finished.is_set()]
+            for token in finished[: max(0, len(self.jobs) - MAX_JOBS)]:
+                del self.jobs[token]
+        threading.Thread(target=job.run, daemon=True).start()
+        return job
+
+    def job_page(self, token: str) -> Response:
+        job = self.jobs.get(token)
+        if job is None:
+            return not_found()
+        if job.finished.is_set():
+            return self.finished_page(job)
+        return running_page(job, back_link=len(self.specs) > 1)
+
+    def finished_page(self, job: Job) -> Response:
+        # Built once, so reloading a finished job's page shows the same result and download links.
+        if job.result_html is None:
+            if job.error is not None:
+                job.result_html = error_box(job.error)
+            else:
+                job.result_html = self.result_box(job.result, self.commands_html(job.spec, job.values))
+        return self.form_page(job.spec, job.fields, result_html=job.result_html)
 
     def collect_values(self, spec: FunctionSpec, fields: Fields, files: Files) -> tuple[dict[str, Any], dict[str, str]]:
         values: dict[str, Any] = {}
         errors: dict[str, str] = {}
 
         for param in spec.params:
+            if param.kind == "model":
+                self.collect_model(param, fields, files, values, errors)
+                continue
             if param.kind == "bool":
                 values[param.name] = param.name in fields
                 continue
@@ -180,6 +257,40 @@ class WebApp:
                 errors[param.name] = str(error)
 
         return values, errors
+
+    def collect_model(
+        self, param: Param, fields: Fields, files: Files, values: dict[str, Any], errors: dict[str, str]
+    ) -> None:
+        given: dict[str, Any] = {}
+        touched = False
+        for field in param.fields:
+            shown = form_field(field, param)
+            if field.kind == "bool":
+                given[field.name] = shown.name in fields
+                touched = touched or given[field.name] != field.default
+                continue
+            raw = self.raw_value(shown, fields, files)
+            if raw is None:
+                continue
+            touched = True
+            try:
+                given[field.name] = field.convert(raw)
+            except ConversionError as error:
+                errors[shown.name] = str(error)
+
+        # An optional model left completely blank keeps its default instead of being built.
+        if not param.required and not touched:
+            values[param.name] = param.default
+            return
+        for field in param.fields:
+            if field.required and field.name not in given:
+                errors.setdefault(form_field(field, param).name, "This field is required.")
+        if any(form_field(field, param).name in errors for field in param.fields):
+            return
+        try:
+            values[param.name] = param.convert(given)
+        except ConversionError as error:
+            errors[param.name] = str(error)
 
     def raw_value(self, param: Param, fields: Fields, files: Files) -> Any:
         if is_file_input(param):
@@ -207,11 +318,11 @@ class WebApp:
 
     def commands_html(self, spec: FunctionSpec, values: dict[str, Any]) -> str:
         # An uploaded file only exists on this server, so neither command could repeat the call.
-        if any(is_file_input(param) and values.get(param.name) is not None for param in spec.params):
+        if uses_uploaded_file(spec, values):
             return ""
         parts = []
-        if self.command:
-            line = cli_command(self.command, spec, values, subcommand=len(self.specs) > 1)
+        line = cli_command(self.command, spec, values, subcommand=len(self.specs) > 1) if self.command else None
+        if line:
             parts.append(f"<p>Command line</p><pre>{escape(line)}</pre>")
         if self.api_url:
             line = curl_command(self.api_url, spec, values, self.token_env)
@@ -221,18 +332,27 @@ class WebApp:
         return f'<div class="commands"><h3>Run it again</h3>{"".join(parts)}</div>'
 
     def result_box(self, result: Any, commands_html: str = "") -> str:
-        parts = []
-        if isinstance(result, Path) and result.is_file():
-            token = secrets.token_urlsafe(16)
-            self.downloads[token] = result
-            link = f"/download/{token}"
-            if result.suffix.lower() in IMAGE_SUFFIXES:
-                parts.append(f'<img src="{link}" alt="{escape(result.name)}">')
-            parts.append(f'<a href="{link}" download="{escape(result.name)}">Download {escape(result.name)}</a>')
+        if is_file_result(result):
+            parts = [self.file_link(result)]
+        elif isinstance(result, (list, tuple)) and any(is_file_result(item) for item in result):
+            # Each file gets its own link; anything else in the list is still shown as text.
+            parts = [self.file_link(item) if is_file_result(item) else text_block(item) for item in result]
         else:
-            text = to_text(result)
-            parts.append(f"<pre>{escape(text)}</pre>" if text is not None else "<p>Done.</p>")
+            parts = [text_block(result)]
         return f'<section class="card result"><h2>Result</h2>{"".join(parts)}{commands_html}</section>'
+
+    def file_link(self, result: Path | bytes) -> str:
+        file = result if isinstance(result, Path) else self.save_result_bytes(bytes(result))
+        token = secrets.token_urlsafe(16)
+        self.downloads[token] = file
+        link = f"/download/{token}"
+        name = escape(file.name)
+        image = f'<img src="{link}" alt="{name}">' if file.suffix.lower() in IMAGE_SUFFIXES else ""
+        return f'<div class="file">{image}<a href="{link}" download="{name}">Download {name}</a></div>'
+
+    def save_result_bytes(self, content: bytes) -> Path:
+        # Kept in the app's private folder next to uploads, and removed with it when the server stops.
+        return self.save_upload("result" + guess_suffix(content), content)
 
     def form_page(
         self,
@@ -246,7 +366,7 @@ class WebApp:
         errors = errors or {}
         back = '<header><a href="/">&larr; All functions</a></header>' if len(self.specs) > 1 else ""
         description = f'<p class="description">{escape(spec.description)}</p>' if spec.description else ""
-        inputs = "".join(render_field(param, fields, errors.get(param.name), submitted) for param in spec.params)
+        inputs = "".join(render_input(param, fields, errors, submitted) for param in spec.params)
         body = (
             f"{back}<h1>{escape(title_case(spec.name))}</h1>{description}"
             f'<form class="card" method="post" action="/run/{quote(spec.name)}" enctype="multipart/form-data">'
@@ -276,8 +396,68 @@ def is_file_input(param: Param) -> bool:
     return param.kind == "path" or (param.kind == "list" and param.item_kind == "path")
 
 
-def render_field(param: Param, fields: Fields, error: str | None, submitted: bool = False) -> str:
-    label = escape(title_case(param.name))
+def uses_uploaded_file(spec: FunctionSpec, values: dict[str, Any]) -> bool:
+    for param in spec.params:
+        value = values.get(param.name)
+        if value is None:
+            continue
+        if is_file_input(param):
+            return True
+        if param.kind == "model" and any(
+            is_file_input(field) and getattr(value, field.name, None) is not None for field in param.fields
+        ):
+            return True
+    return False
+
+
+def is_file_result(value: Any) -> bool:
+    return isinstance(value, (bytes, bytearray)) or (isinstance(value, Path) and value.is_file())
+
+
+def guess_suffix(content: bytes) -> str:
+    for signature, suffix in FILE_SIGNATURES:
+        if content.startswith(signature):
+            return suffix
+    if content[:4] == b"RIFF" and content[8:12] == b"WEBP":
+        return ".webp"
+    return ".bin"
+
+
+def text_block(value: Any) -> str:
+    text = to_text(value)
+    return f"<pre>{escape(text)}</pre>" if text is not None else "<p>Done.</p>"
+
+
+def render_input(param: Param, fields: Fields, errors: dict[str, str], submitted: bool) -> str:
+    if param.kind != "model":
+        return render_field(param, fields, errors.get(param.name), submitted)
+    # A model's fields are grouped under its name, each named like "size.width" in the form.
+    marker = ' <span class="required">*</span>' if param.required else ""
+    help_html = f'<p class="help">{escape(param.help)}</p>' if param.help else ""
+    inner = "".join(
+        render_field(
+            form_field(field, param),
+            fields,
+            errors.get(form_field(field, param).name),
+            submitted,
+            title_case(field.name),
+        )
+        for field in param.fields
+    )
+    error = errors.get(param.name)
+    error_html = f'<p class="field-error" role="alert">{escape(error)}</p>' if error else ""
+    legend = f"<legend>{escape(title_case(param.name))}{marker}</legend>"
+    return f'<fieldset class="field model">{legend}{help_html}{inner}{error_html}</fieldset>'
+
+
+def form_field(field: Param, model: Param) -> Param:
+    # A field of an optional model is only needed once the model is filled in, so the form doesn't demand it.
+    default = None if field.required and not model.required else field.default
+    return replace(field, name=f"{model.name}.{field.name}", default=default)
+
+
+def render_field(param: Param, fields: Fields, error: str | None, submitted: bool = False, label: str = "") -> str:
+    label = escape(label or title_case(param.name))
     marker = ' <span class="required">*</span>' if param.required and param.kind != "bool" else ""
     name = escape(param.name)
     help_html = f'<p class="help" id="{name}-help">{escape(param.help)}</p>' if param.help else ""
@@ -339,12 +519,31 @@ def current_text(param: Param, fields: Fields) -> str:
     return choice_label(param.default)
 
 
+def running_page(job: Job, back_link: bool) -> Response:
+    spec = job.spec
+    elapsed = f"{time.monotonic() - job.started:.0f} seconds so far."
+    if job.progress is None:
+        bar, status = "<progress></progress>", "Working on it."
+    else:
+        done, total, message = job.progress
+        bar = f'<progress value="{done:g}" max="{total:g}"></progress>' if total else "<progress></progress>"
+        status = progress_text(done, total, message)
+    back = '<header><a href="/">&larr; All functions</a></header>' if back_link else ""
+    body = (
+        f"{back}<h1>{escape(title_case(spec.name))}</h1>"
+        f'<section class="card result running" aria-live="polite"><h2>Running</h2>{bar}'
+        f'<p>{escape(status)}</p><p class="help">{elapsed} This page updates every second.</p></section>'
+    )
+    # A refresh tag, not a script: the page's content security policy allows no JavaScript.
+    return page(title_case(spec.name), body, head=f'<meta http-equiv="refresh" content="{REFRESH_SECONDS}">')
+
+
 def error_box(message: str) -> str:
     return f'<section class="card result error"><h2>Error</h2><pre>{escape(message)}</pre></section>'
 
 
-def page(title: str, body: str, status: int = 200) -> Response:
-    html = PAGE.safe_substitute(title=escape(title), body=body)
+def page(title: str, body: str, status: int = 200, head: str = "") -> Response:
+    html = PAGE.safe_substitute(title=escape(title), body=body, head=head)
     return Response(status, html.encode("utf-8"))
 
 
@@ -467,6 +666,7 @@ def serve_web(
     port: int,
     token: str | None = None,
     command: Sequence[str] | None = None,
+    open_browser: bool = False,
 ) -> None:
     app = WebApp(specs, title, bind_host=host, token=token, command=command)
     try:
@@ -477,6 +677,11 @@ def serve_web(
 
     warn_if_public(host, "web form", protected=token is not None)
     print(f"anyface: web form running at http://{display_host(host)}:{port}  (Ctrl+C to stop)")
+    if open_browser:
+        from anyface.browser import open_browser as open_page
+
+        # The socket is already listening, so the page can open before serve_forever starts.
+        open_page(local_url(host, port))
     try:
         server.serve_forever()
     except KeyboardInterrupt:
@@ -487,9 +692,12 @@ def serve_web(
 
 
 def local_url(host: str, port: int) -> str:
-    # A wildcard bind can't be dialled on every system, so commands point at this machine instead.
-    shown = "127.0.0.1" if host in ("", "0.0.0.0", "::") else display_host(host)  # noqa: S104
-    return f"http://{shown}:{port}"
+    return f"http://{display_host(dial_host(host))}:{port}"
+
+
+def dial_host(host: str) -> str:
+    # A wildcard bind can't be dialled on every system, so links and commands point at this machine instead.
+    return "127.0.0.1" if host in ("", "0.0.0.0", "::") else host  # noqa: S104
 
 
 def display_host(host: str) -> str:

@@ -4,8 +4,17 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-11
+
 ### Added
 - `Decimal` and `UUID` parameters are supported in every interface. Both travel as JSON strings, so a money value keeps its exact decimal form instead of a float's rounding. Non-finite values such as `NaN` and `Infinity` are refused with a clear error. Thanks to @Hadikashif456 (#62).
+- Dataclass and Pydantic model parameters, with one input per field. The CLI gets an option per field (`--size-width`), the web form groups the fields in a fieldset, and the REST API and MCP take a nested object. The function receives an instance, defaults come from the class or a default instance, and validator errors are shown like other input errors. The core still imports without pydantic (#6).
+- A web form run that takes more than two seconds moves to a page that refreshes every second until it finishes, with no JavaScript. Functions can report real progress through a parameter typed `anyface.Progress`: the web form shows a progress bar, the CLI prints updates to stderr, and MCP clients get progress notifications (#7).
+- Four new examples: a unit converter with an `Enum` dropdown, a QR code generator that returns PNG bytes, Markdown to HTML with a file upload and download, and an `async def` page fetch (#5).
+- `--open` opens the web form, or the API docs for `--api` alone, in your browser once the server is listening. A port that is already taken opens nothing, and with `--reload` the page opens once, not on every restart (#3).
+- The web form offers returned `bytes` as a download, named from their content (`result.png`, `result.pdf`, `result.zip`), so returned images show inline (#14).
+- Each existing file in a returned list gets its own download link and image preview in the web form. Other items in the list are still shown as text (#15).
+- `tuple[X, ...]`, `set[X]` and `frozenset[X]` parameters work like lists in every interface, and the function receives the type it asked for (#13).
 - Pre-commit hooks for contributors (`pre-commit install`) that run the same ruff checks as CI, plus whitespace, end-of-file and YAML checks. Thanks to @Mustikx (#27).
 - Parameter help text is also read from `Annotated[..., Field(description="...")]` (pydantic) and `Annotated[..., Doc("...")]` (`typing_extensions`), in the command line, web form, REST API and MCP tools. A plain string still wins if a parameter has both, and the core still imports without pydantic. Thanks to @guestgituser67 (#56).
 - `--reload` restarts `--web`, `--api` or both whenever the script, or a `.py` file next to it, is saved. A save with a syntax error prints the error and waits for the next save. Thanks to @mrigankad (#50).
@@ -13,8 +22,13 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - `--version` prints the version from `anyface.__version__` and exits. Thanks to @interset-wq (#47).
 - `GET /health` (and `HEAD`) on the web form and the REST API returns `{"status": "ok"}` for Docker, Kubernetes and load balancer checks. It works with or without a token and never calls a user function. Thanks to @Furox-Art (#37).
 
+### Changed
+- Returned `bytes` are written as they are by the CLI when the output is redirected, and sent as base64 by the REST API and MCP, instead of as Python's `b'...'` text.
+- Functions with a positional-only parameter (`def f(x, /)`) are refused with a clear message when they are registered, instead of failing on every call, since anyface passes every value by name.
+
 ### Fixed
 - Web form fields now link their help text and validation errors for screen readers. Thanks to @limeefun (#39).
+- The command line shown under a web form result works when a value starts with `-` or an optional list comes before a positional argument. When a list item such as `-a` can't be written for argparse at all, the line is left out instead of shown wrong.
 
 ## [0.2.0] - 2026-12-09
 
@@ -50,6 +64,7 @@ The first public release, published on PyPI as `anyface-py` (`pip install anyfac
 - The web form rejects cross-site submissions, limits upload size, and sends strict security headers.
 - A warning is printed when a server listens on a non-local address.
 
-[Unreleased]: https://github.com/Tejo0507/anyface/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/Tejo0507/anyface/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/Tejo0507/anyface/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/Tejo0507/anyface/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/Tejo0507/anyface/releases/tag/v0.1.0

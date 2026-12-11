@@ -114,6 +114,51 @@ def test_reload_restarts_the_child_and_survives_a_crash(tmp_path, monkeypatch, c
     assert log.count("tools.py changed, restarting") == 2 and "waiting for the next save" in log
 
 
+def test_open_flag_opens_the_page_once_the_server_listens(monkeypatch):
+    import socket
+    import time
+    from http.server import ThreadingHTTPServer
+    from types import SimpleNamespace
+
+    import pytest
+
+    from anyface import App
+    from anyface.app import parse_server_options
+    from anyface.browser import open_when_started
+    from anyface.reload import child_arguments
+
+    opened = []
+    monkeypatch.setattr("webbrowser.open", opened.append)
+
+    def stop_at_once(server):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(ThreadingHTTPServer, "serve_forever", stop_at_once)
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
+
+    app = App()
+    app(lambda text="": text)
+    app.run(["--web", "--open", "--port", str(port)])
+    assert opened == [f"http://127.0.0.1:{port}"]
+
+    # uvicorn servers open the page only after they report that they have started.
+    server = SimpleNamespace(started=False, should_exit=False)
+    open_when_started(server, "http://127.0.0.1:9/docs")
+    time.sleep(0.3)
+    assert len(opened) == 1
+    server.started = True
+    deadline = time.monotonic() + 5
+    while len(opened) == 1 and time.monotonic() < deadline:
+        time.sleep(0.05)
+    assert opened[-1] == "http://127.0.0.1:9/docs"
+
+    assert child_arguments(["--web", "--reload", "--open", "--port", "9"]) == ["--web", "--port", "9"]
+    with pytest.raises(SystemExit):
+        parse_server_options(["--mcp", "--open"], "app")
+
+
 def test_reload_is_refused_with_mcp():
     import pytest
 

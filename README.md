@@ -116,7 +116,7 @@ ruff check .
 | `src/anyface/mcp_server.py` | The MCP server. |
 | `src/anyface/security.py` | Host and origin checks, and the warning for public addresses. |
 | `src/anyface/launcher.py` | The `anyface` command for serving existing scripts. |
-| `examples/` | Runnable demos: image resizing, CSV summaries and text tools. |
+| `examples/` | Runnable demos: image resizing, CSV summaries, text tools, a unit converter, QR codes, Markdown to HTML and an async page fetch. |
 | `tests/` | The test suite. |
 
 ## `4` [Usage](#4-usage)
@@ -126,11 +126,11 @@ ruff check .
 | Run with | Result |
 | --- | --- |
 | *(no flag)* | A command line. Required parameters are positional and the rest are `--options`. Booleans become `--flag` / `--no-flag`. Several functions become subcommands. |
-| `--web` | A web form. `Path` becomes a file upload and choices become dropdowns. Returned images show inline, and returned files can be downloaded. |
+| `--web` | A web form. `Path` becomes a file upload and choices become dropdowns. A returned `Path`, `bytes` or list of files can be downloaded, and images show inline. |
 | `--api` | A REST API. Each function becomes `POST /<function>` with a JSON body, and interactive docs are at `/docs`. |
 | `--mcp` | An MCP server over stdio, for Claude, Cursor and other MCP clients. |
 
-`--web` and `--api` also accept `--host` and `--port`. The default is `127.0.0.1:8000`.
+`--web` and `--api` also accept `--host` and `--port`. The default is `127.0.0.1:8000`. Add `--open` to open the web form, or the API docs for `--api` alone, in your browser once the server is listening.
 
 Use both flags, `--web --api`, to serve the form and the API from one process on one port. The form stays at `/` and the API moves under `/api`, with its docs at `/api/docs`.
 
@@ -213,11 +213,49 @@ app.run(["--web", "--port", "9000"])
 | `Literal["a", "b"]` or an `Enum` | one of the choices | dropdown | enum |
 | `list[str]`, `list[int]`, `list[float]` | several values | one item per line | array |
 | `list[Path]` | several paths | multi-file upload | array of paths |
+| `tuple[X, ...]`, `set[X]`, `frozenset[X]` | like a list | like a list | array |
+| a dataclass or Pydantic model | `--size-width` per field | grouped fields | object |
 | `X \| None` or `Optional[X]` | optional | optional | nullable |
+
+A dataclass or Pydantic model parameter gets one input per field, and the function receives an instance of it:
+
+```python
+@dataclass
+class Size:
+    width: Annotated[int, "Width in pixels."]
+    height: int = 600
+
+@anyface
+def resize(image: Path, size: Size) -> Path: ...
+```
+
+On the command line each field is an option named after the parameter (`--size-width 800 --size-height 400`), the web form groups the fields under the parameter's name, and the REST API and MCP take a nested object (`{"size": {"width": 800}}`). Defaults come from the class, or from a default instance such as `size: Size = Size(800, 600)`. Pydantic validators and `__post_init__` checks run as usual, and their errors are shown like any other input error. Fields can use every type in the table except another model.
+
+Tuples and sets take the same values as a list, and the function gets back the type it asked for, so a `set[str]` drops repeated items. Fixed-length tuples such as `tuple[int, int]` are not supported yet.
 
 Datetimes are passed on with or without a timezone, as given. The web picker has no timezone, so it starts blank for a timezone-aware default, and a blank field uses that default.
 
 `async def` functions work in every interface. Parameters without a type hint are treated as `str`, or take the type of their default value.
+
+A function can return `bytes`, for an image or a PDF made in memory. The CLI writes them as they are when the output is redirected (`python app.py > out.png`), the web form offers them as a download, and the REST API and MCP send them as base64.
+
+### Progress for slow functions
+
+In the web form, a run that takes more than two seconds moves to a page that refreshes every second until the result is ready, so a slow function never looks stuck. To show real progress, give the function a parameter typed `Progress` and call it as the work goes on:
+
+```python
+from anyface import Progress, anyface
+
+@anyface
+def resize_all(folder: Path, width: int = 800, progress: Progress = Progress()) -> int:
+    images = sorted(folder.glob("*.jpg"))
+    for done, image in enumerate(images, start=1):
+        ...
+        progress(done, len(images), image.name)
+    return len(images)
+```
+
+anyface fills the parameter in, and it never shows up as an input. The web form shows a progress bar, the CLI prints each update to stderr, and MCP clients get progress notifications. The REST API ignores it. A plain `Progress()` default reports nowhere, so the function still works when you call it yourself.
 
 ### Help text
 
@@ -296,8 +334,10 @@ Yes, with `--token-env` and behind a TLS proxy, or on a VPN. See [Requiring a to
 
 ## `9` [Roadmap](#9-roadmap)
 
-- [ ] Pydantic models and dataclasses as parameters
-- [ ] Progress reporting for long-running functions in the web form
+- [x] Pydantic models and dataclasses as parameters
+- [x] Progress reporting for long-running functions in the web form
+- [ ] Enforce min, max and length limits from `Annotated` metadata (#16)
+- [ ] MCP over Streamable HTTP with `--mcp --http` (#17)
 - [x] Serving `--web` and `--api` from one process
 - [x] Optional token authentication for servers on public addresses
 

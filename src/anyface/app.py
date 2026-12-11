@@ -6,7 +6,7 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any, TypeVar
 
-from anyface.reload import is_reload_child, run_reloader, without_reload
+from anyface.reload import child_arguments, is_reload_child, run_reloader
 from anyface.security import DEFAULT_TOKEN_ENV, read_token
 from anyface.spec import FunctionSpec, build_spec
 
@@ -58,7 +58,13 @@ class App:
             if script is None or not script.is_file():
                 raise SystemExit("anyface: --reload needs a script file to watch.")
             restart = list(restart) if restart else [sys.executable, str(script)]
-            run_reloader([*restart, *without_reload(argv)], script)
+            if options.open:
+                # Opened here, once, instead of by every restarted server.
+                from anyface.browser import open_when_listening
+                from anyface.web import dial_host
+
+                open_when_listening(dial_host(options.host), options.port, page_url(options))
+            run_reloader([*restart, *child_arguments(argv)], script)
             return None
 
         token = read_token(options.token_env) if options.token_env else None
@@ -67,20 +73,27 @@ class App:
         if options.web and options.api:
             from anyface.combined import serve_web_and_api
 
-            serve_web_and_api(specs, title, options.host, options.port, token, command, options.token_env)
+            serve_web_and_api(specs, title, options.host, options.port, token, command, options.token_env, options.open)
         elif options.web:
             from anyface.web import serve_web
 
-            serve_web(specs, title, options.host, options.port, token, command)
+            serve_web(specs, title, options.host, options.port, token, command, options.open)
         elif options.api:
             from anyface.rest import serve_api
 
-            serve_api(specs, title, options.host, options.port, token)
+            serve_api(specs, title, options.host, options.port, token, options.open)
         else:
             from anyface.mcp_server import serve_mcp
 
             serve_mcp(specs, title)
         return None
+
+
+def page_url(options: argparse.Namespace) -> str:
+    from anyface.web import local_url
+
+    url = local_url(options.host, options.port)
+    return url if options.web else url + "/docs"
 
 
 def parse_server_options(argv: list[str], prog: str) -> argparse.Namespace:
@@ -98,7 +111,10 @@ def parse_server_options(argv: list[str], prog: str) -> argparse.Namespace:
         help=f"require the token stored in environment variable NAME (default {DEFAULT_TOKEN_ENV})",
     )
     parser.add_argument("--reload", action="store_true", help="restart the server when the script changes")
+    parser.add_argument("--open", action="store_true", help="open the web form, or the API docs, in your browser")
     options = parser.parse_args(argv)
+    if options.open and options.mcp:
+        parser.error("--open works with --web and --api; an MCP server has no page to open.")
     if options.reload and options.mcp:
         parser.error("--reload works with --web and --api; MCP clients restart a stdio server themselves.")
     if options.mcp and (options.web or options.api):
