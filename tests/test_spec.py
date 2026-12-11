@@ -2,8 +2,8 @@ from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from enum import Enum
 from pathlib import Path
-from uuid import UUID
 from typing import Annotated, Literal, Optional
+from uuid import UUID
 
 import pytest
 

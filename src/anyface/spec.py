@@ -16,7 +16,17 @@ from uuid import UUID
 
 EMPTY = inspect.Parameter.empty
 
-SIMPLE_KINDS = {str: "str", int: "int", float: "float", bool: "bool", Path: "path", datetime: "datetime", date: "date", Decimal: "decimal", UUID: "uuid"}
+SIMPLE_KINDS = {
+    str: "str",
+    int: "int",
+    float: "float",
+    bool: "bool",
+    Path: "path",
+    datetime: "datetime",
+    date: "date",
+    Decimal: "decimal",
+    UUID: "uuid",
+}
 LIST_ITEM_KINDS = {"str", "int", "float", "path"}
 
 TRUE_WORDS = {"true", "yes", "y", "1", "on"}
