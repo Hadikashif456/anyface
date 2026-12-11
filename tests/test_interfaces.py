@@ -473,6 +473,30 @@ def test_web_result_commands_follow_the_mode():
         assert "Run it again" not in plain
 
 
+def test_set_and_tuple_parameters_arrive_as_their_own_type(capsys):
+    from fastapi.testclient import TestClient
+
+    from anyface.rest import create_api
+
+    app = App()
+
+    @app
+    def describe(names: set[str], sizes: tuple[int, ...] = (1, 2)) -> str:
+        return f"{type(names).__name__} {sorted(names)} {type(sizes).__name__} {sizes}"
+
+    app.run(["a", "b", "a", "--sizes", "3", "4"])
+    assert capsys.readouterr().out == "set ['a', 'b'] tuple (3, 4)\n"
+
+    specs = list(app.specs.values())
+    with closing(WebApp(specs, "Tools")) as web:
+        page = web.handle_post("/run/describe", "application/x-www-form-urlencoded", b"names=x%0Ay%0Ax&sizes=5")
+        assert "set [&#x27;x&#x27;, &#x27;y&#x27;] tuple (5,)" in page.body.decode()
+
+    client = TestClient(create_api(specs, "Tools"), base_url="http://localhost")
+    response = client.post("/describe", json={"names": ["b", "b"]})
+    assert response.json() == {"result": "set ['b'] tuple (1, 2)"}
+
+
 def test_cli_command_survives_dashes_and_list_options():
     import shlex
 

@@ -145,6 +145,23 @@ def test_unsupported_signatures_fail_early_with_a_clear_message():
         build_spec(unknown_type)
 
 
+def test_tuples_and_sets_work_like_lists_and_keep_their_type():
+    def tag(names: set[str], sizes: tuple[int, ...] = (1,), codes: frozenset[float] | None = None):
+        pass
+
+    names, sizes, codes = build_spec(tag).params
+    assert [param.kind for param in (names, sizes, codes)] == ["list", "list", "list"]
+    assert names.convert(["a", "b", "a"]) == {"a", "b"}
+    assert sizes.convert(["3", "4"]) == (3, 4)
+    assert codes.convert([1.5]) == frozenset({1.5})
+
+    def fixed(point: tuple[int, int]):
+        pass
+
+    with pytest.raises(UnsupportedTypeError, match=r"tuple\[X, \.\.\.\]"):
+        build_spec(fixed)
+
+
 def test_async_functions_are_awaited():
     async def double(number: int) -> int:
         return number * 2
