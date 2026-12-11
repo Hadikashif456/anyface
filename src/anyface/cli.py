@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import sys
 from collections.abc import Callable, Sequence
 from typing import Any
 
@@ -23,10 +24,23 @@ def run_cli(specs: list[FunctionSpec], argv: Sequence[str], prog: str) -> Any:
     values = {param.name: cli_value(param, getattr(args, param.name)) for param in spec.params}
     result = spec.call(values)
 
+    if isinstance(result, (bytes, bytearray)):
+        write_bytes(result)
+        return result
     text = to_text(result)
     if text is not None:
         print(text)
     return result
+
+
+def write_bytes(data: bytes) -> None:
+    # Raw bytes in a terminal are unreadable and can upset it, so they are only written when redirected.
+    if sys.stdout.isatty():
+        print(f"{len(data)} bytes of binary data. Redirect the output to save it, as in: > result.bin")
+        return
+    sys.stdout.flush()
+    sys.stdout.buffer.write(data)
+    sys.stdout.buffer.flush()
 
 
 def cli_value(param: Param, value: Any) -> Any:
