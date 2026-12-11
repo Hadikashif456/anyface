@@ -4,6 +4,8 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-11
+
 ### Added
 - Dataclass and Pydantic model parameters, with one input per field. The CLI gets an option per field (`--size-width`), the web form groups the fields in a fieldset, and the REST API and MCP take a nested object. The function receives an instance, defaults come from the class or a default instance, and validator errors are shown like other input errors. The core still imports without pydantic (#6).
 - A web form run that takes more than two seconds moves to a page that refreshes every second until it finishes, with no JavaScript. Functions can report real progress through a parameter typed `anyface.Progress`: the web form shows a progress bar, the CLI prints updates to stderr, and MCP clients get progress notifications (#7).
@@ -61,6 +63,7 @@ The first public release, published on PyPI as `anyface-py` (`pip install anyfac
 - The web form rejects cross-site submissions, limits upload size, and sends strict security headers.
 - A warning is printed when a server listens on a non-local address.
 
-[Unreleased]: https://github.com/Tejo0507/anyface/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/Tejo0507/anyface/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/Tejo0507/anyface/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/Tejo0507/anyface/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/Tejo0507/anyface/releases/tag/v0.1.0
