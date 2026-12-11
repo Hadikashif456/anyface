@@ -12,6 +12,8 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
+from anyface.progress import Progress
+
 EMPTY = inspect.Parameter.empty
 
 SIMPLE_KINDS = {str: "str", int: "int", float: "float", bool: "bool", Path: "path", datetime: "datetime", date: "date"}
@@ -67,12 +69,16 @@ class FunctionSpec:
     summary: str
     description: str
     params: tuple[Param, ...]
+    # The parameter typed Progress, if any. anyface fills it in, so it is not one of the inputs in params.
+    progress_param: str | None = None
 
     @property
     def cli_name(self) -> str:
         return self.name.replace("_", "-")
 
-    def call(self, values: dict[str, Any]) -> Any:
+    def call(self, values: dict[str, Any], progress: Progress | None = None) -> Any:
+        if self.progress_param:
+            values = {**values, self.progress_param: progress or Progress()}
         result = self.func(**values)
         if inspect.isawaitable(result):
             result = asyncio.run(result)
@@ -86,6 +92,7 @@ def build_spec(func: Callable[..., Any]) -> FunctionSpec:
     except NameError as error:
         raise UnsupportedTypeError(f"{func.__name__}(): a type hint could not be resolved ({error}).") from None
     params = []
+    progress_param = None
 
     for parameter in inspect.signature(func).parameters.values():
         if parameter.kind in (parameter.VAR_POSITIONAL, parameter.VAR_KEYWORD):
@@ -93,11 +100,19 @@ def build_spec(func: Callable[..., Any]) -> FunctionSpec:
                 f"{func.__name__}() uses *{parameter.name}. anyface needs named parameters "
                 "so every interface can show the same inputs."
             )
+        if parameter.kind is parameter.POSITIONAL_ONLY:
+            raise UnsupportedTypeError(
+                f"{func.__name__}() has a positional-only parameter '{parameter.name}'. "
+                "anyface passes every value by name, so remove the '/' from the signature."
+            )
         annotation = hints.get(parameter.name, EMPTY)
+        if split_annotated(annotation)[0] is Progress:
+            progress_param = parameter.name
+            continue
         params.append(build_param(parameter, annotation, docstring_help.get(parameter.name, "")))
 
     summary = intro.split("\n\n")[0].replace("\n", " ").strip()
-    return FunctionSpec(func.__name__, func, summary, intro, tuple(params))
+    return FunctionSpec(func.__name__, func, summary, intro, tuple(params), progress_param)
 
 
 def build_param(parameter: inspect.Parameter, annotation: Any, docstring_help: str) -> Param:
