@@ -473,6 +473,33 @@ def test_web_result_commands_follow_the_mode():
         assert "Run it again" not in plain
 
 
+def test_cli_command_survives_dashes_and_list_options():
+    import shlex
+
+    from anyface.cli import build_parser
+    from anyface.commands import cli_command
+
+    app = App()
+
+    @app
+    def greet(name: str, prefix: str = "Hi", tags: list[str] | None = None) -> str:
+        return name
+
+    spec = app.specs["greet"]
+    cases = [
+        {"name": "-bob", "prefix": "-x", "tags": None},
+        {"name": "bob", "prefix": "Hi", "tags": ["a", "b"]},
+        {"name": "bob", "prefix": "Hi", "tags": ["-1", "2.5"]},
+    ]
+    for values in cases:
+        line = cli_command(["prog"], spec, values, subcommand=False)
+        args = build_parser([spec], "prog").parse_args(shlex.split(line)[1:])
+        assert vars(args) == values, line
+
+    # argparse can't take "-a" as a list item at all, so no command is offered.
+    assert cli_command(["prog"], spec, {"name": "bob", "prefix": "Hi", "tags": ["-a"]}, subcommand=False) is None
+
+
 def test_web_result_hides_commands_for_uploaded_files():
     specs = list(make_app().specs.values())
     boundary = "x"

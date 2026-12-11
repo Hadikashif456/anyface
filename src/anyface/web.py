@@ -210,8 +210,8 @@ class WebApp:
         if any(is_file_input(param) and values.get(param.name) is not None for param in spec.params):
             return ""
         parts = []
-        if self.command:
-            line = cli_command(self.command, spec, values, subcommand=len(self.specs) > 1)
+        line = cli_command(self.command, spec, values, subcommand=len(self.specs) > 1) if self.command else None
+        if line:
             parts.append(f"<p>Command line</p><pre>{escape(line)}</pre>")
         if self.api_url:
             line = curl_command(self.api_url, spec, values, self.token_env)
