@@ -473,6 +473,35 @@ def test_web_result_commands_follow_the_mode():
         assert "Run it again" not in plain
 
 
+def test_web_form_offers_returned_bytes_and_each_returned_file_as_downloads(tmp_path):
+    png = b"\x89PNG\r\n\x1a\n" + b"pixels"
+    first, second = tmp_path / "one.txt", tmp_path / "two.csv"
+    first.write_text("1")
+    second.write_text("2")
+
+    app = App()
+
+    @app
+    def picture() -> bytes:
+        return png
+
+    @app
+    def split() -> list:
+        return [first, second, "not a file"]
+
+    with closing(WebApp(list(app.specs.values()), "Tools")) as web:
+        page = web.handle_post("/run/picture", "application/x-www-form-urlencoded", b"").body.decode()
+        assert '<img src="/download/' in page and 'download="result.png"' in page
+        download = web.handle_get(re.search(r'href="(/download/[^"]+)"', page)[1])
+        assert download.body == png and download.headers[0][1].startswith("attachment")
+
+        page = web.handle_post("/run/split", "application/x-www-form-urlencoded", b"").body.decode()
+        links = re.findall(r'href="(/download/[^"]+)" download="([^"]+)"', page)
+        assert [name for _, name in links] == ["one.txt", "two.csv"]
+        assert [web.handle_get(link).body for link, _ in links] == [b"1", b"2"]
+        assert "<pre>not a file</pre>" in page and "<img" not in page
+
+
 def test_set_and_tuple_parameters_arrive_as_their_own_type(capsys):
     from fastapi.testclient import TestClient
 
