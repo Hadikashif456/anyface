@@ -333,8 +333,10 @@ Yes, with `--token-env` and behind a TLS proxy, or on a VPN. See [Requiring a to
 
 ## `9` [Roadmap](#9-roadmap)
 
-- [ ] Pydantic models and dataclasses as parameters
-- [ ] Progress reporting for long-running functions in the web form
+- [x] Pydantic models and dataclasses as parameters
+- [x] Progress reporting for long-running functions in the web form
+- [ ] Enforce min, max and length limits from `Annotated` metadata (#16)
+- [ ] MCP over Streamable HTTP with `--mcp --http` (#17)
 - [x] Serving `--web` and `--api` from one process
 - [x] Optional token authentication for servers on public addresses
 
