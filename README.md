@@ -130,7 +130,7 @@ ruff check .
 | `--api` | A REST API. Each function becomes `POST /<function>` with a JSON body, and interactive docs are at `/docs`. |
 | `--mcp` | An MCP server over stdio, for Claude, Cursor and other MCP clients. |
 
-`--web` and `--api` also accept `--host` and `--port`. The default is `127.0.0.1:8000`.
+`--web` and `--api` also accept `--host` and `--port`. The default is `127.0.0.1:8000`. Add `--open` to open the web form, or the API docs for `--api` alone, in your browser once the server is listening.
 
 Use both flags, `--web --api`, to serve the form and the API from one process on one port. The form stays at `/` and the API moves under `/api`, with its docs at `/api/docs`.
 

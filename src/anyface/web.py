@@ -503,6 +503,7 @@ def serve_web(
     port: int,
     token: str | None = None,
     command: Sequence[str] | None = None,
+    open_browser: bool = False,
 ) -> None:
     app = WebApp(specs, title, bind_host=host, token=token, command=command)
     try:
@@ -513,6 +514,11 @@ def serve_web(
 
     warn_if_public(host, "web form", protected=token is not None)
     print(f"anyface: web form running at http://{display_host(host)}:{port}  (Ctrl+C to stop)")
+    if open_browser:
+        from anyface.browser import open_browser as open_page
+
+        # The socket is already listening, so the page can open before serve_forever starts.
+        open_page(local_url(host, port))
     try:
         server.serve_forever()
     except KeyboardInterrupt:
@@ -523,9 +529,12 @@ def serve_web(
 
 
 def local_url(host: str, port: int) -> str:
-    # A wildcard bind can't be dialled on every system, so commands point at this machine instead.
-    shown = "127.0.0.1" if host in ("", "0.0.0.0", "::") else display_host(host)  # noqa: S104
-    return f"http://{shown}:{port}"
+    return f"http://{display_host(dial_host(host))}:{port}"
+
+
+def dial_host(host: str) -> str:
+    # A wildcard bind can't be dialled on every system, so links and commands point at this machine instead.
+    return "127.0.0.1" if host in ("", "0.0.0.0", "::") else host  # noqa: S104
 
 
 def display_host(host: str) -> str:
