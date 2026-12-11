@@ -212,7 +212,10 @@ app.run(["--web", "--port", "9000"])
 | `Literal["a", "b"]` or an `Enum` | one of the choices | dropdown | enum |
 | `list[str]`, `list[int]`, `list[float]` | several values | one item per line | array |
 | `list[Path]` | several paths | multi-file upload | array of paths |
+| `tuple[X, ...]`, `set[X]`, `frozenset[X]` | like a list | like a list | array |
 | `X \| None` or `Optional[X]` | optional | optional | nullable |
+
+Tuples and sets take the same values as a list, and the function gets back the type it asked for, so a `set[str]` drops repeated items. Fixed-length tuples such as `tuple[int, int]` are not supported yet.
 
 Datetimes are passed on with or without a timezone, as given. The web picker has no timezone, so it starts blank for a timezone-aware default, and a blank field uses that default.
 
