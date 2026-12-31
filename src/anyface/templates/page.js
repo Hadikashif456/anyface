@@ -128,6 +128,21 @@
     );
   });
 
+  document.addEventListener("click", function (event) {
+    var button = event.target.closest("button[data-checklist]");
+    if (!button) return;
+    var field = button.closest(".field");
+    field.querySelectorAll('input[type="checkbox"]').forEach(function (box) {
+      box.checked = button.dataset.checklist === "all";
+    });
+  });
+
+  function showChecklistActions() {
+    document.querySelectorAll(".checklist-actions").forEach(function (actions) {
+      actions.hidden = false;
+    });
+  }
+
   function showCopyButtons() {
     document.querySelectorAll(".output button.copy").forEach(function (button) {
       button.hidden = false;
@@ -170,6 +185,7 @@
     document.title = next.title;
     document.querySelector("main").replaceWith(next.querySelector("main"));
     showCopyButtons();
+    showChecklistActions();
     var result = document.querySelector(".result");
     if (result) {
       result.tabIndex = -1;
@@ -178,5 +194,6 @@
   }
 
   showCopyButtons();
+  showChecklistActions();
   follow(0);
 })();
