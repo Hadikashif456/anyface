@@ -25,6 +25,7 @@ A rejected submit keeps what was typed, shows the error under the field, and mov
 ## Results
 
 - Text is shown with a Copy button.
+- `http://` and `https://` addresses in text and table cells are links that open in a new tab. Copy still gives the plain text.
 - A list of dicts with the same keys, or a pandas DataFrame, is shown as a table with one column per key. The first 500 rows are shown, and the full JSON sits in a collapsed section under the table. **Download CSV** saves every row in the first row's column order. The file is UTF-8 with a BOM for Excel. Missing values are empty. To discourage spreadsheet formulas, text cells and headings starting with `=`, `+`, `-` or `@` after leading whitespace get a leading apostrophe. Negative numbers stay numeric.
 - A returned `Path` or `bytes` can be downloaded. Images show inline, and audio and video files get a player above their download link. The player can jump ahead without loading the whole file first. Each file in a returned list gets its own link.
 - A generator's items appear while it is still running. If it raised halfway through, the items produced before the error stay above it.

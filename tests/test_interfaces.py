@@ -5,13 +5,14 @@ import re
 from contextlib import closing
 from datetime import date, datetime, timedelta, timezone
 from enum import Enum
-from html import unescape
+from html import escape, unescape
 from pathlib import Path
 from typing import Annotated, Literal
 
 import pytest
 
 from anyface import App
+from anyface.results import text_block
 from anyface.web import WebApp
 
 
@@ -192,6 +193,63 @@ def test_web_table_copy_uses_displayed_rows_as_spreadsheet_tsv():
         assert rows[2:6] == [["'" + text, "-3"] for text in ("=1", " +1", "-1", "@name")]
         assert rows[6:] == [[f"row-\r{i}", str(i)] for i in range(495)]
         assert r"row-\r495" in page.split("<summary>JSON</summary>")[1]
+
+
+def web_address_link(address: str) -> str:
+    return f'<a href="{address}" target="_blank" rel="noopener noreferrer">{address}</a>'
+
+
+def test_web_addresses_in_text_and_table_cells_are_links_and_copy_stays_plain():
+    app = App()
+    hostile = """See https://example.com/a"onclick="x<b>&c='d' or javascript:alert(1)."""
+
+    @app
+    def note() -> str:
+        return hostile
+
+    @app
+    def links() -> list[dict]:
+        return [{"site": hostile, "other": "javascript:alert(1)"}]
+
+    with closing(WebApp(list(app.specs.values()), "Tools")) as web:
+        page = web.handle_post("/run/note", "application/x-www-form-urlencoded", b"").body.decode()
+        shown = re.search(r'<div class="output"><pre>(.*?)</pre>', page, re.S)[1]
+        assert shown.startswith(f"See {web_address_link('https://example.com/a')}&quot;onclick=")
+        assert shown.count("<a ") == 1 and "<b>" not in shown
+        assert unescape(re.sub(r"</?a\b[^>]*>", "", shown)) == hostile
+
+        page = web.handle_post("/run/links", "application/x-www-form-urlencoded", b"").body.decode()
+        table, json_part = page.split("<summary>JSON</summary>")
+        assert f"<td>{shown}</td><td>javascript:alert(1)</td>" in table
+        copied = re.search(r"<pre hidden>(.*?)</pre>", table, re.S)[1]
+        assert "<a " not in copied and hostile in next(
+            row[0] for row in list(csv.reader(io.StringIO(unescape(copied), newline=""), delimiter="\t"))[1:]
+        )
+        assert web_address_link("https://example.com/a") in json_part
+
+
+@pytest.mark.parametrize(
+    ("text", "address", "after"),
+    [
+        ("http://example.com.", "http://example.com", "."),
+        ("(see https://example.com/a).", "https://example.com/a", ")."),
+        ("https://example.com/Set_(math)", "https://example.com/Set_(math)", ""),
+        ("(https://example.com/Set_(math))", "https://example.com/Set_(math)", ")"),
+        ("[https://example.com/a], next", "https://example.com/a", "], next"),
+        ("http://[::1]:8000/", "http://[::1]:8000/", ""),
+        ("HTTPS://example.com/?a=1&b=2!", "HTTPS://example.com/?a=1&b=2", "!"),
+    ],
+)
+def test_a_web_address_ends_before_the_punctuation_around_it(text: str, address: str, after: str):
+    shown = text_block(text)
+    assert f"{web_address_link(escape(address))}{escape(after)}</pre>" in shown
+
+
+@pytest.mark.parametrize(
+    "text", ["javascript:alert(1)", "ftp://example.com", "https://", "https://...", "nothttps://a.b"]
+)
+def test_other_text_is_not_a_link(text: str):
+    assert "<a " not in text_block(text)
 
 
 def test_cli_rejects_bad_values():

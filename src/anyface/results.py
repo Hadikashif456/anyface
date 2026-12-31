@@ -3,6 +3,7 @@ from __future__ import annotations
 import csv
 import io
 import json
+import re
 from collections.abc import Callable
 from html import escape
 from pathlib import Path
@@ -14,6 +15,8 @@ IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".bmp", ".av
 AUDIO_SUFFIXES = {".wav", ".mp3", ".ogg", ".m4a", ".flac", ".aac"}
 VIDEO_SUFFIXES = {".mp4", ".webm", ".mov", ".m4v", ".ogv"}
 MAX_TABLE_ROWS = 500
+WEB_ADDRESS = re.compile(r"""\bhttps?://[^\s<>"\\]+""", re.IGNORECASE)
+CLOSING_BRACKETS = {")": "(", "]": "[", "}": "{"}
 
 Linker = Callable[["Path | bytes | io.BytesIO", "str | None"], "tuple[str, str]"]
 
@@ -117,13 +120,40 @@ def table_cell(value: Any) -> str:
     if is_number(plain):
         return f'<td class="number">{escape(str(plain))}</td>'
     text = plain if isinstance(plain, str) else json.dumps(plain, ensure_ascii=False)
-    return f"<td>{escape(text)}</td>"
+    return f"<td>{linked_text(text)}</td>"
+
+
+def linked_text(text: str) -> str:
+    parts = []
+    position = 0
+    for match in WEB_ADDRESS.finditer(text):
+        address = without_closing_punctuation(match[0])
+        if address.endswith("://"):
+            continue
+        shown = escape(address)
+        parts.append(escape(text[position : match.start()]))
+        parts.append(f'<a href="{shown}" target="_blank" rel="noopener noreferrer">{shown}</a>')
+        position = match.start() + len(address)
+    parts.append(escape(text[position:]))
+    return "".join(parts)
+
+
+def without_closing_punctuation(address: str) -> str:
+    unopened = {
+        closing: address.count(closing) - address.count(opening) for closing, opening in CLOSING_BRACKETS.items()
+    }
+    end = len(address)
+    while address[end - 1] in ".,;:!?'" or unopened.get(address[end - 1], 0) > 0:
+        end -= 1
+        if address[end] in unopened:
+            unopened[address[end]] -= 1
+    return address[:end]
 
 
 def output_block(text: str, visible: str = "") -> str:
-    hidden = " hidden" if visible else ""
+    pre = f"<pre hidden>{escape(text)}</pre>" if visible else f"<pre>{linked_text(text)}</pre>"
     return (
-        f'<div class="output">{visible}<pre{hidden}>{escape(text)}</pre>'
+        f'<div class="output">{visible}{pre}'
         '<button type="button" class="copy" hidden>Copy</button>'
         '<span class="copy-status sr-only" role="status"></span></div>'
     )
