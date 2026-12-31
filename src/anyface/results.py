@@ -126,13 +126,15 @@ def table_block(rows: list[dict[Any, Any]]) -> str:
     head = "".join(f'<th scope="col"{number_class if key in numeric else ""}>{escape(str(key))}</th>' for key in keys)
     shown = rows[:MAX_TABLE_ROWS]
     body = "".join("<tr>" + "".join(table_cell(row[key]) for key in keys) + "</tr>" for row in shown)
-    note = ""
     if len(rows) > MAX_TABLE_ROWS:
         left_out = len(rows) - MAX_TABLE_ROWS
         note = (
             f'<p class="table-note">Showing the first {MAX_TABLE_ROWS} of {len(rows)} rows; '
             f"{left_out} more are in the CSV and the JSON.</p>"
         )
+    else:
+        unit = "row" if len(rows) == 1 else "rows"
+        note = f'<p class="table-note">{len(rows)} {unit}.</p>'
     table = f'<div class="table-wrap"><table><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table></div>{note}'
     return output_block(table_delimited(shown, "\t"), table)
 
