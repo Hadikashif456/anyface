@@ -7,7 +7,7 @@ from collections.abc import Iterator, Sequence
 from typing import Any
 
 from anyface.convert import choice_label, duration_text
-from anyface.errors import ConversionError
+from anyface.errors import ConversionError, Key
 from anyface.output import buffer_contents, to_json, to_line, to_text
 from anyface.params import COMMAND_LINE, CONTAINERS, Param, has_values
 from anyface.progress import Progress, progress_text
@@ -54,7 +54,8 @@ def run_cli(specs: list[FunctionSpec], argv: Sequence[str], prog: str) -> Any:
     spec = specs[0] if len(specs) == 1 else next(s for s in specs if s.cli_name == getattr(args, COMMAND_DEST))
     values, errors = read_values(spec, args)
     if errors:
-        parser.error("; ".join(map(str, errors)))
+        positional = positional_names(spec.params)
+        parser.error("; ".join(format_error(spec, error, positional) for error in errors))
     if spec.streams:
         return stream_to_stdout(spec, values)
 
@@ -93,6 +94,32 @@ def read_values(spec: FunctionSpec, args: argparse.Namespace) -> tuple[dict[str,
         except ConversionError as error:
             errors.append(error)
     return values, errors
+
+
+def format_error(spec: FunctionSpec, error: ConversionError, positional: set[str]) -> str:
+    if not error.path:
+        return str(error)
+    param = next((item for item in spec.params if item.name == error.path[0]), None)
+    if param is None or param.name in positional:
+        return str(error)
+    shown = error.path[:-1] if len(error.path) > 1 and isinstance(error.path[-1], int) else error.path
+    current = param
+    owner = ""
+    index = 1
+    while current.kind == "model" and index < len(shown):
+        part = shown[index]
+        if isinstance(part, (int, Key)):
+            break
+        field = next((item for item in current.fields if item.name == part), None)
+        if field is None:
+            break
+        owner = f"{owner}_{current.name}" if owner else current.name
+        current = field
+        index += 1
+    if current.kind == "model":
+        return str(error)
+    suffix = "".join(f"[{part}]" if isinstance(part, (int, Key)) else f".{part}" for part in shown[index:])
+    return f"{option_name(current, owner)}{suffix}: {error.message}"
 
 
 def cli_value(param: Param, args: argparse.Namespace) -> Any:
