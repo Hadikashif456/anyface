@@ -12,7 +12,7 @@ from typing import Annotated, Literal
 import pytest
 
 from anyface import App
-from anyface.results import text_block
+from anyface.results import file_block, text_block
 from anyface.web import WebApp
 
 
@@ -133,6 +133,23 @@ def test_cli_errors_name_options_as_typed(capsys):
     assert "count: 'many' is not a whole number" in err
     assert "--box-size-max-width: 'wide' is not a whole number" in err
     assert "--mood: 'angry' is not one of: happy, sad" in err
+
+
+def test_image_preview_has_a_hidden_dimensions_placeholder():
+    def link(_result, _filename):
+        return "/download/result.png", "result.png"
+
+    html = file_block(b"image bytes", link)
+
+    assert '<img src="/download/result.png" alt="result.png">' in html
+    assert '<p class="file-dimensions" hidden></p>' in html
+
+
+def test_svg_preview_has_no_dimensions_because_it_scales():
+    html = file_block(b"<svg/>", lambda _result, _filename: ("/download/logo.svg", "logo.svg"))
+
+    assert '<img src="/download/logo.svg" alt="logo.svg">' in html
+    assert "file-dimensions" not in html
 
 
 def test_results_are_shown_as_json_whatever_their_shape():

@@ -149,6 +149,24 @@
     });
   }
 
+  function showImageDimensions() {
+    document.querySelectorAll(".result .file img").forEach(function (image) {
+      var note = image.parentNode.querySelector(".file-dimensions");
+      if (!note) return;
+
+      function update() {
+        var width = image.naturalWidth;
+        var height = image.naturalHeight;
+        if (!width || !height) return;
+        note.textContent = width + " x " + height + " px";
+        note.hidden = false;
+      }
+
+      image.addEventListener("load", update);
+      if (image.complete) update();
+    });
+  }
+
   function follow(failures) {
     if (!document.querySelector("[data-live]")) return;
     setTimeout(function () {
@@ -186,6 +204,7 @@
     document.querySelector("main").replaceWith(next.querySelector("main"));
     showCopyButtons();
     showChecklistActions();
+    showImageDimensions();
     var result = document.querySelector(".result");
     if (result) {
       result.tabIndex = -1;
@@ -195,5 +214,6 @@
 
   showCopyButtons();
   showChecklistActions();
+  showImageDimensions();
   follow(0);
 })();
