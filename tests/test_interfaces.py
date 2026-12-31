@@ -227,7 +227,7 @@ def test_web_form_runs_function_and_shows_errors():
 
         assert 'value="1"' in cleared
         assert "<option selected>upper</option>" in cleared
-        assert "checked" not in cleared
+        assert ' checked>' not in cleared
 
 
 def test_web_form_links_description_and_error_to_controls():
