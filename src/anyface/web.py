@@ -417,6 +417,7 @@ class WebApp:
             f' data-max-mb="{self.max_body / MEGABYTE:g}">'
             f"{render_inputs(spec, state or FormState())}"
             '<button type="submit" data-busy="Running...">Run</button>'
+            '<span class="upload-status" role="status"></span>'
             f'<a class="clear-form" href="{escape(self.root)}/run/{quote(spec.name)}">Clear form</a></form>'
             f"{examples}{result_html}<script>{PAGE_SCRIPT}</script>"
         )

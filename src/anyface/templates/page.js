@@ -1,5 +1,6 @@
 
 (function () {
+  var UPLOAD_PROGRESS_BYTES = 1024 * 1024;
   var POLL_MS = 700;
   var FAILURES_ALLOWED = 20;
 
@@ -19,15 +20,61 @@
     button.setAttribute("aria-disabled", "true");
     button.dataset.label = button.textContent;
     button.textContent = button.dataset.busy;
+    var form = event.target;
+    if (selectedBytes(form) < UPLOAD_PROGRESS_BYTES) return;
+    event.preventDefault();
+    upload(form, button);
   });
 
-  window.addEventListener("pageshow", function () {
-    document.querySelectorAll("button[data-label]").forEach(function (button) {
-      button.removeAttribute("aria-disabled");
-      button.textContent = button.dataset.label;
-      delete button.dataset.label;
+  function selectedBytes(form) {
+    var total = 0;
+    form.querySelectorAll('input[type="file"]').forEach(function (field) {
+      Array.from(field.files).forEach(function (file) { total += file.size; });
     });
+    return total;
+  }
+
+  function resetButton(button) {
+    button.removeAttribute("aria-disabled");
+    button.textContent = button.dataset.label;
+    delete button.dataset.label;
+  }
+
+  window.addEventListener("pageshow", function () {
+    document.querySelectorAll("button[data-label]").forEach(resetButton);
+    document.querySelectorAll(".upload-status").forEach(function (status) { status.textContent = ""; });
   });
+
+  function upload(form, button) {
+    var request = new XMLHttpRequest();
+    var status = form.querySelector(".upload-status");
+    status.textContent = "Uploading...";
+    request.open("POST", form.action);
+    request.upload.onprogress = function (event) {
+      if (event.lengthComputable && event.total) {
+        status.textContent = "Uploading " + Math.floor(100 * event.loaded / event.total) + "%";
+      }
+    };
+    request.upload.onload = function () {
+      status.textContent = "Upload complete. Running...";
+    };
+    function failed() {
+      resetButton(button);
+      status.textContent = "Upload failed. Check your connection and try again.";
+    }
+    request.onerror = request.onabort = request.ontimeout = failed;
+    request.onload = function () {
+      if (request.status < 200 || request.status >= 300) {
+        resetButton(button);
+        status.textContent = "Upload failed (HTTP " + request.status + ").";
+      } else if (request.responseURL !== form.action) {
+        location.assign(request.responseURL);
+      } else {
+        show(request.responseText);
+      }
+    };
+    request.send(new FormData(form));
+  }
 
   function draggingFiles(event) {
     return Boolean(event.dataTransfer) && Array.from(event.dataTransfer.types).includes("Files");
@@ -63,9 +110,9 @@
     var note = input.parentNode.querySelector(".drop-note");
     if (note) note.remove();
     var form = input.form;
-    var total = 0;
+    if (!form.querySelector("button[data-label]")) form.querySelector(".upload-status").textContent = "";
+    var total = selectedBytes(form);
     form.querySelectorAll('input[type="file"]').forEach(function (field) {
-      Array.from(field.files).forEach(function (file) { total += file.size; });
       field.setCustomValidity("");
       field.parentNode.querySelector(".upload-warning").textContent = "";
     });
@@ -268,6 +315,8 @@
     showChecklistActions();
     showTodayButtons();
     showImageDimensions();
+    var invalid = document.querySelector("[aria-invalid]");
+    if (invalid) invalid.focus();
     var result = document.querySelector(".result");
     if (result) {
       result.tabIndex = -1;
