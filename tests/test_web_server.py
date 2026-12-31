@@ -215,7 +215,7 @@ def test_a_rejected_submission_keeps_focus_on_the_first_invalid_field():
     number_input = re.search(r'<input\b[^>]*id="number"[^>]*>', page)
     assert number_input is not None
     assert 'aria-invalid="true"' in number_input.group()
-    assert 'autofocus' in number_input.group()
+    assert "autofocus" in number_input.group()
     assert '<section class="card result"' not in page
 
 
