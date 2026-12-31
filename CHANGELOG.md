@@ -29,6 +29,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - `docs/cli.md` lists the exit codes of the command line.
 
 ### Fixed
+- Cutting off CLI output, as in `tool.py | head -1`, no longer prints a `BrokenPipeError` traceback; the tool just stops.
 - The web form keeps a line break at the start of a result or of a text box.
 - Reloading a quick web result shows the saved result without running the function again.
 - After a run, the web form moves to the result or the error instead of the first field.
