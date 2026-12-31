@@ -194,5 +194,6 @@ def text_block(value: Any) -> str:
     return output_block(text)
 
 
-def error_box(message: str) -> str:
-    return f'<section class="card result error"><h2>Error</h2>{output_block(message)}</section>'
+def error_box(message: str, autofocus: bool = False) -> str:
+    focus = ' tabindex="-1" autofocus' if autofocus else ""
+    return f'<section class="card result error"{focus}><h2>Error</h2>{output_block(message)}</section>'

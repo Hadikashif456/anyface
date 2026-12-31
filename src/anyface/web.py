@@ -356,17 +356,17 @@ class WebApp:
         if run.state == "done":
             return self.shown_result(job, run.result, self.commands_html(job.spec, job.values))
         partial = self.shown_result(job, list(run.items)) if run.items else ""
-        return partial + error_box(run.error or "")
+        return partial + error_box(run.error or "", autofocus=True)
 
     def shown_result(self, job: Job, result: Any, commands_html: str = "") -> str:
         try:
             return self.result_box(job, result, commands_html)
         except Exception as error:
-            return error_box(f"The result can't be shown: {error}.")
+            return error_box(f"The result can't be shown: {error}.", autofocus=True)
 
     def result_box(self, job: Job, result: Any, commands_html: str = "") -> str:
         parts = result_parts(result, lambda file, name: self.offer_file(job, file, name))
-        return f'<section class="card result"><h2>Result</h2>{parts}{commands_html}</section>'
+        return f'<section class="card result" tabindex="-1" autofocus><h2>Result</h2>{parts}{commands_html}</section>'
 
     def offer_file(self, job: Job, result: Path | bytes | io.BytesIO, name: str | None) -> tuple[str, str]:
         if not isinstance(result, Path):

@@ -201,6 +201,33 @@ def test_input_details_shape_the_control_and_secrets_never_come_back():
         assert '<input type="password" id="key" name="key"' in form and "default-key" not in form
         page = web.handle_post("/run/publish", FORM, b"notes=hi&key=hunter2").body.decode()
         assert "<pre>7</pre>" in page and "hunter2" not in page and "Run it again" not in page
+        assert '<section class="card result" tabindex="-1" autofocus>' in page
+        assert 'name="notes" autofocus' not in page
+
+
+def test_a_rejected_submission_keeps_focus_on_the_first_invalid_field():
+    def double(number: int) -> int:
+        return number * 2
+
+    with closing(web_app(double)) as web:
+        page = web.handle_post("/run/double", FORM, b"number=not-a-number").body.decode()
+
+    number_input = re.search(r'<input\b[^>]*id="number"[^>]*>', page)
+    assert number_input is not None
+    assert 'aria-invalid="true"' in number_input.group()
+    assert "autofocus" in number_input.group()
+    assert '<section class="card result"' not in page
+
+
+def test_a_failed_run_focuses_the_error():
+    def fail() -> None:
+        raise ValueError("The run failed.")
+
+    with closing(web_app(fail)) as web:
+        page = web.handle_post("/run/fail", FORM, b"").body.decode()
+
+    assert '<section class="card result error" tabindex="-1" autofocus>' in page
+    assert "The run failed." in page
 
 
 def test_progress_text_is_escaped_on_the_live_page():
