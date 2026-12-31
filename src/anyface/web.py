@@ -67,6 +67,7 @@ DISCARD_SECONDS = 20
 SILENCE_SECONDS = 2
 CHUNK_BYTES = 64 * 1024
 SOCKET_TIMEOUT_SECONDS = 60
+RUN_COOKIE = "anyface_runs"
 SESSION_COOKIE = "anyface_session"
 OPEN_PATHS = {"/login", "/logout", "/favicon.ico", "/health"}
 
@@ -163,7 +164,11 @@ class PostedForm:
 
 
 class Job:
-    def __init__(self, spec: FunctionSpec, fields: Fields, values: dict[str, Any], folder: Folder) -> None:
+    def __init__(
+        self, spec: FunctionSpec, fields: Fields, values: dict[str, Any], folder: Folder, browser: str
+    ) -> None:
+        self.browser = browser
+        self.started_at = time.strftime("%Y-%m-%d %H:%M:%S UTC", time.gmtime())
         self.token = secrets.token_urlsafe(16)
         self.spec = spec
         self.fields = fields
@@ -259,29 +264,47 @@ class WebApp:
         given = (fields.get("token") or [""])[0]
         if not tokens_match(given.strip(), self.token):
             return login_page("That token is not right.", status=401, root=self.root)
-        return redirect(self.root + "/", (self.session_cookie(self.session or "", secure),))
+        return redirect(self.root + "/", (self.cookie(SESSION_COOKIE, self.session or "", secure),))
 
     def log_out(self, secure: bool) -> Response:
-        return redirect(self.root + "/login", (self.session_cookie("", secure, "; Max-Age=0"),))
+        cookies = tuple(self.cookie(name, "", secure, "; Max-Age=0") for name in (RUN_COOKIE, SESSION_COOKIE))
+        return redirect(self.root + "/login", cookies)
 
-    def session_cookie(self, value: str, secure: bool, extra: str = "") -> tuple[str, str]:
+    def cookie(self, name: str, value: str, secure: bool, extra: str = "") -> tuple[str, str]:
         flags = "HttpOnly; SameSite=Strict" + ("; Secure" if secure else "")
-        return "Set-Cookie", f"{SESSION_COOKIE}={value}; {flags}; Path={self.root or '/'}{extra}"
+        return "Set-Cookie", f"{name}={value}; {flags}; Path={self.root or '/'}{extra}"
 
-    def handle_get(self, path: str) -> Response:
+    def browser_id(self, cookies: str) -> str | None:
+        if not cookies:
+            return None
+        try:
+            cookie = SimpleCookie(cookies).get(RUN_COOKIE)
+        except CookieError:
+            return None
+        if cookie:
+            with self.jobs_lock:
+                if any(job.browser == cookie.value for job in self.jobs.values()):
+                    return cookie.value
+        return None
+
+    def handle_get(self, path: str, cookies: str = "") -> Response:
         path = self.local_path(path)
         if path == "/health":
             return Response(200, b'{"status": "ok"}', content_type="application/json")
         if path == "/login":
             return login_page(root=self.root) if self.token else redirect(self.root + "/")
         if path == "/":
-            return self.index_page() if len(self.specs) > 1 else self.form_page(next(iter(self.specs.values())))
+            return (
+                self.index_page()
+                if len(self.specs) > 1
+                else self.form_page(next(iter(self.specs.values())), browser=self.browser_id(cookies))
+            )
         if path.startswith("/run/") and path[5:] in self.specs:
-            return self.form_page(self.specs[path[5:]])
+            return self.form_page(self.specs[path[5:]], browser=self.browser_id(cookies))
         if path.startswith("/download/"):
             return self.download(path[10:])
         if path.startswith("/jobs/"):
-            return self.job_page(path[6:])
+            return self.job_page(path[6:], self.browser_id(cookies))
         if path == "/favicon.ico":
             return Response(204, b"")
         return not_found(self.root)
@@ -296,12 +319,14 @@ class WebApp:
     def open_form(self, content_type: str) -> PostedForm:
         return PostedForm(content_type, self.upload_dir)
 
-    def handle_post(self, path: str, content_type: str, body: bytes, secure: bool = False) -> Response:
+    def handle_post(
+        self, path: str, content_type: str, body: bytes, secure: bool = False, cookies: str = ""
+    ) -> Response:
         form = self.open_form(content_type)
         form.feed(body)
-        return self.submit(path, form, secure)
+        return self.submit(path, form, secure, cookies)
 
-    def submit(self, path: str, form: PostedForm, secure: bool = False) -> Response:
+    def submit(self, path: str, form: PostedForm, secure: bool = False, cookies: str = "") -> Response:
         path = self.local_path(path)
         job: Job | None = None
         try:
@@ -313,16 +338,17 @@ class WebApp:
             spec = self.specs.get(path.removeprefix("/run/")) if path.startswith("/run/") else None
             if spec is None:
                 return not_found(self.root)
+            browser = self.browser_id(cookies)
             values, errors = read_inputs(spec, fields, files, self.server_paths)
             if errors:
-                return self.form_page(spec, FormState(fields, errors, submitted=True))
+                return self.form_page(spec, FormState(fields, errors, submitted=True), browser=browser)
             try:
-                job = self.start_job(Job(spec, fields, values, form.folder))
+                job = self.start_job(Job(spec, fields, values, form.folder, browser or secrets.token_urlsafe(24)))
             except TooManyRuns:
                 message = "The server is busy. Try again in a moment."
                 if files:
                     message += " Choose your files again before retrying."
-                response = self.form_page(spec, FormState(fields, submitted=True), notice=message)
+                response = self.form_page(spec, FormState(fields, submitted=True), notice=message, browser=browser)
                 response.status = 503
                 response.headers += (("Retry-After", "1"),)
                 return response
@@ -334,7 +360,8 @@ class WebApp:
                 form.discard()
 
         job.finished.wait(self.wait_seconds)
-        return redirect(f"{self.root}/jobs/{job.token}")
+        headers = () if browser else (self.cookie(RUN_COOKIE, job.browser, secure),)
+        return redirect(f"{self.root}/jobs/{job.token}", headers)
 
     def start_job(self, job: Job) -> Job:
         self.runner.start(job.run)
@@ -350,17 +377,17 @@ class WebApp:
             old.folder.release()
         return job
 
-    def job_page(self, token: str) -> Response:
+    def job_page(self, token: str, browser: str | None = None) -> Response:
         job = self.jobs.get(token)
         if job is None:
             return not_found(self.root)
-        return self.finished_page(job) if job.finished.is_set() else self.running_page(job)
+        return self.finished_page(job, browser) if job.finished.is_set() else self.running_page(job)
 
-    def finished_page(self, job: Job) -> Response:
+    def finished_page(self, job: Job, browser: str | None = None) -> Response:
         with self.jobs_lock:
             if job.result_html is None:
                 job.result_html = self.render_result(job)
-        return self.form_page(job.spec, FormState(job.fields, submitted=True), job.result_html)
+        return self.form_page(job.spec, FormState(job.fields, submitted=True), job.result_html, browser=browser)
 
     def render_result(self, job: Job) -> str:
         run = job.run
@@ -409,8 +436,30 @@ class WebApp:
             return ""
         return f'<div class="commands"><h3>Run it again</h3>{"".join(parts)}</div>'
 
+    def recent_runs(self, browser: str | None) -> str:
+        if not browser:
+            return ""
+        with self.jobs_lock:
+            recent = [job for job in reversed(self.jobs.values()) if job.browser == browser][:5]
+        if not recent:
+            return ""
+        items = []
+        for job in recent:
+            status = {"done": "Succeeded", "running": "Running"}.get(job.run.state, "Failed")
+            name = escape(title_case(job.spec.name))
+            items.append(
+                f'<li><a href="{escape(self.root)}/jobs/{job.token}">{name}</a> · {job.started_at} · {status}</li>'
+            )
+        return '<section class="card recent"><h2>Recent runs</h2><ol>' + "".join(items) + "</ol></section>"
+
     def form_page(
-        self, spec: FunctionSpec, state: FormState | None = None, result_html: str = "", *, notice: str = ""
+        self,
+        spec: FunctionSpec,
+        state: FormState | None = None,
+        result_html: str = "",
+        *,
+        browser: str | None = None,
+        notice: str = "",
     ) -> Response:
         back = back_header(self.root) if len(self.specs) > 1 else ""
         description = f'<p class="description" dir="auto">{escape(spec.description)}</p>' if spec.description else ""
@@ -429,9 +478,12 @@ class WebApp:
             '<button type="submit" data-busy="Running...">Run</button>'
             '<span class="upload-status" role="status"></span>'
             f'<a class="clear-form" href="{escape(self.root)}/run/{quote(spec.name)}">Clear form</a></form>'
-            f"{examples}{result_html}<script>{PAGE_SCRIPT}</script>"
+            f"{examples}{result_html}{self.recent_runs(browser)}<script>{PAGE_SCRIPT}</script>"
         )
-        return self.page(title_case(spec.name), body)
+        response = self.page(title_case(spec.name), body)
+        if browser:
+            response.headers += (("Cache-Control", "private, no-store"),)
+        return response
 
     def page(self, title: str, body: str, head: str = "") -> Response:
         footer = ""
@@ -571,11 +623,16 @@ def make_handler(app: WebApp) -> type[BaseHTTPRequestHandler]:
 
         def do_GET(self) -> None:
             headers = self.header_map()
-            self.reply(app.guard("GET", self.path, headers) or asked_part(app.handle_get(self.path), headers))
+            self.reply(
+                app.guard("GET", self.path, headers)
+                or asked_part(app.handle_get(self.path, self.headers.get("Cookie", "")), headers)
+            )
 
         def do_HEAD(self) -> None:
             refused = app.guard("GET", self.path, self.header_map())
-            self.reply(refused or asked_part(app.handle_get(self.path), {}), with_body=False)
+            self.reply(
+                refused or asked_part(app.handle_get(self.path, self.headers.get("Cookie", "")), {}), with_body=False
+            )
 
         def do_POST(self) -> None:
             refused = app.guard("POST", self.path, self.header_map())
@@ -610,7 +667,7 @@ def make_handler(app: WebApp) -> type[BaseHTTPRequestHandler]:
                     return message_page(400, "Bad request", "The request ended too early.")
                 remaining -= len(chunk)
                 form.feed(chunk)
-            return app.submit(self.path, form, is_https(self.headers.get("Origin")))
+            return app.submit(self.path, form, is_https(self.headers.get("Origin")), self.headers.get("Cookie", ""))
 
         def reply(self, response: Response, with_body: bool = True) -> None:
             self.send_response(response.status)

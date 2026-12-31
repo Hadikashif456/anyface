@@ -196,7 +196,9 @@ def test_login_cookie_is_secure_over_https_and_logout_clears_it():
         assert "HttpOnly; SameSite=Strict" in secure and "Path=/tools" in secure
         assert web.guard("GET", "/", {**LOCAL, "Cookie": secure.partition(";")[0]}) is None
         assert 'action="/tools/logout"' in web.handle_get("/").body.decode()
-        assert "Max-Age=0" in dict(web.handle_post("/logout", FORM, b"").headers)["Set-Cookie"]
+        cleared = [value for name, value in web.handle_post("/logout", FORM, b"").headers if name == "Set-Cookie"]
+        assert [value.partition("=")[0] for value in cleared] == ["anyface_runs", "anyface_session"]
+        assert all("Max-Age=0" in value and "Path=/tools" in value for value in cleared)
         assert web.guard("GET", "/", {**LOCAL, "Cookie": "anyface_session=\udcff"}).status == 303
 
 
@@ -303,3 +305,53 @@ def test_refreshing_a_quick_result_does_not_repeat_the_run(root):
         assert b'<pre dir="auto">42</pre>' in result.body
         assert web.handle_get(address).body == result.body
         assert calls == [42]
+
+
+def test_recent_runs_belong_to_the_viewer_and_keep_secrets_out_of_links():
+    def publish(key: Annotated[str, Input(secret=True)]):
+        if key == "fail":
+            raise ValueError("private failure")
+
+    with closing(web_app(publish, root_path="/tools")) as web:
+        path = "/tools/run/publish"
+        empty = web.handle_get(path)
+        assert b"Recent runs" not in empty.body and "Set-Cookie" not in dict(empty.headers)
+        assert "Set-Cookie" not in dict(web.handle_post(path, FORM, b"").headers)
+        first = dict(web.handle_post(path, FORM, b"key=private-key", secure=True).headers)
+        cookie = first["Set-Cookie"]
+        assert "HttpOnly; SameSite=Strict; Secure; Path=/tools" in cookie
+        owner = cookie.partition(";")[0]
+        other = dict(web.handle_post(path, FORM, b"key=fail").headers)
+        assert "Secure" not in other["Set-Cookie"]
+        viewer = other["Set-Cookie"].partition(";")[0]
+        address = first["Location"]
+        page = web.handle_get("/tools/", owner).body.decode()
+        assert f'href="{address}"' in page and address.startswith("/tools/jobs/")
+        assert "Publish" in page and "Succeeded" in page and "UTC" in page
+        assert "private-key" not in page and owner.split("=")[1] not in page + address
+        assert other["Location"] not in page
+        assert b"Recent runs" not in web.handle_get(address).body
+        shared = web.handle_get(address, viewer).body.decode().split("<h2>Recent runs</h2>")[1]
+        assert other["Location"] in shared and address not in shared
+        assert "Failed" in shared and "private failure" not in shared
+
+
+def test_recent_runs_are_newest_first_and_disappear_when_evicted(monkeypatch):
+    def ping():
+        pass
+
+    monkeypatch.setattr("anyface.web.MAX_JOBS", 6)
+    with closing(web_app(ping)) as web:
+        first = dict(web.handle_post("/run/ping", FORM, b"").headers)
+        owner = first["Set-Cookie"].partition(";")[0]
+        links = [first["Location"]]
+        for _ in range(5):
+            answer = dict(web.handle_post("/run/ping", FORM, b"", cookies=owner).headers)
+            assert "Set-Cookie" not in answer
+            links.append(answer["Location"])
+        page = web.handle_get("/", owner).body.decode()
+        assert re.findall(r'href="(/jobs/[^"]+)"', page) == links[:0:-1]
+        for _ in range(6):
+            web.handle_post("/run/ping", FORM, b"")
+        assert b"Recent runs" not in web.handle_get("/", owner).body
+        assert web.handle_get(links[-1]).status == 404
