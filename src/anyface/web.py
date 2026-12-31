@@ -47,7 +47,7 @@ from anyface.security import (
 from anyface.server import RunningServer, port_error
 from anyface.shell import uses_powershell
 from anyface.spec import FunctionSpec
-from anyface.uploads import Fields, Files, Folder, FormError, FormReader
+from anyface.uploads import Fields, Files, Folder, FormError, FormReader, safe_filename
 
 __all__ = ["WebApp", "check_port_free", "display_host", "local_url", "serve_web", "start_web"]
 
@@ -205,7 +205,7 @@ class WebApp:
         self.server_paths = allow_server_paths or is_local(bind_host)
         self.runner = runner or Runner()
         self.max_body = max_body
-        self.downloads: dict[str, Path] = {}
+        self.downloads: dict[str, tuple[Path, str]] = {}
         self.jobs: dict[str, Job] = {}
         self.jobs_lock = threading.Lock()
         self.wait_seconds = QUICK_RUN_SECONDS
@@ -369,13 +369,16 @@ class WebApp:
         return f'<section class="card result" tabindex="-1" autofocus><h2>Result</h2>{parts}{commands_html}</section>'
 
     def offer_file(self, job: Job, result: Path | bytes | io.BytesIO, name: str | None) -> tuple[str, str]:
-        if not isinstance(result, Path):
+        if isinstance(result, Path):
+            name = result.name if name is None else safe_filename(name)
+        else:
             contents = bytes(buffer_contents(result))
-            result = job.folder.save(name or "result" + guess_suffix(contents), contents)
+            result = job.folder.save("result" + guess_suffix(contents) if name is None else name, contents)
+            name = result.name
         token = secrets.token_urlsafe(16)
-        self.downloads[token] = result
+        self.downloads[token] = result, name
         job.downloads.append(token)
-        return f"{self.root}/download/{token}", result.name
+        return f"{self.root}/download/{token}", name
 
     def commands_html(self, spec: FunctionSpec, values: dict[str, Any]) -> str:
         if any(holds_file(param, values.get(param.name)) or param.has_secret for param in spec.params):
@@ -450,11 +453,12 @@ class WebApp:
         return self.page(self.title, body)
 
     def download(self, token: str) -> Response:
-        file = self.downloads.get(token)
-        if file is None or not file.is_file():
+        download = self.downloads.get(token)
+        if download is None or not download[0].is_file():
             return not_found(self.root)
-        content_type = mimetypes.guess_type(file.name)[0] or "application/octet-stream"
-        disposition = f"attachment; filename*=UTF-8''{quote(file.name)}"
+        file, name = download
+        content_type = mimetypes.guess_type(name)[0] or "application/octet-stream"
+        disposition = f"attachment; filename*=UTF-8''{quote(name)}"
         return Response(200, b"", content_type, (("Content-Disposition", disposition),), file)
 
 
