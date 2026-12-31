@@ -831,9 +831,9 @@ def test_web_date_controls_have_hidden_local_today_buttons_and_date_limits():
         form = web.handle_get("/run/schedule").body.decode()
 
     assert 'type="date" id="day" name="day" min="2026-01-01" max="2027-12-31"' in form
-    assert 'type="button" class="today-button" data-fill-today aria-label="Set day to today&#x27;s date" hidden>Today</button>' in form
+    assert 'type="button" class="today-button" data-fill-today aria-label="Set Day to today&#x27;s date" hidden>Today</button>' in form
     assert 'type="datetime-local" step="any" id="starts_at" name="starts_at"' in form
-    assert 'aria-label="Set starts_at to the current date and time" hidden>Now</button>' in form
+    assert 'aria-label="Set Starts at to the current date and time" hidden>Now</button>' in form
     assert 'type="submit" class="today-button"' not in form
 
 
