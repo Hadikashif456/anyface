@@ -21,9 +21,18 @@ SCALAR_SCHEMAS: dict[str, dict[str, Any]] = {
     "decimal": {"type": "string"},
     "uuid": {"type": "string", "format": "uuid"},
     "bytes": {"type": "string", "contentEncoding": "base64"},
+    "fraction": {"type": "string"},
+    "complex": {"type": "string"},
+    "timezone": {"type": "string"},
+    "zone": {"type": "string"},
+    "ipv4": {"type": "string", "format": "ipv4"},
+    "ipv6": {"type": "string", "format": "ipv6"},
+    "ipv4network": {"type": "string"},
+    "ipv6network": {"type": "string"},
     "none": {"type": "null"},
     "any": {},
 }
+UNLIMITED_KINDS = {"bytes", "path", "decimal", "fraction"}
 JSON_TYPES: dict[type, str] = {str: "string", bool: "boolean", int: "integer", float: "number"}
 PYTHON_TYPES: dict[str, tuple[type, ...]] = {
     "string": (str,),
@@ -73,7 +82,7 @@ def precise_schema(param: Param, output: bool) -> dict[str, Any]:
         schema = {"type": "object", "additionalProperties": described(param.item, output)}
         if param.key is not None and param.key.kind == "choice":
             schema["propertyNames"] = {"enum": param.key.choice_labels}
-    if param.limits and "type" in schema and "format" not in schema and param.kind not in ("bytes", "path", "decimal"):
+    if param.limits and "type" in schema and "format" not in schema and param.kind not in UNLIMITED_KINDS:
         schema.update(param.limits.json_schema(schema["type"]))
     return schema
 

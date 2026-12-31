@@ -1,6 +1,6 @@
 # Hugging Face Spaces
 
-[Hugging Face Spaces](https://huggingface.co/docs/hub/spaces) is a free way to put a small tool online with a public link. A Docker Space runs anything that listens on a port, so an anyface web form and REST API fit in one. [Docker and Caddy](deploy.md) covers running on your own server; this page only covers what is different on Spaces.
+[Hugging Face Spaces](https://huggingface.co/docs/hub/spaces) puts a small tool online with a public link. A Docker Space runs anything that listens on a port, so an anyface web form and REST API fit in one. [Docker and Caddy](deploy.md) covers running on your own server; this page only covers what is different on Spaces.
 
 The files live in [`examples/huggingface-space`](https://github.com/Tejo0507/anyface/tree/main/examples/huggingface-space), and CI builds and checks the image on every change.
 

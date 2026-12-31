@@ -16,7 +16,7 @@ from anyface.errors import ConversionError, Key
 from anyface.execution import Run, Runner, TooManyRuns, public_error
 from anyface.network import check_port_free, display_host, local_url, proxy_note
 from anyface.options import DEFAULT_MAX_UPLOAD_MB, MEGABYTE, ServerOptions, clean_root_path
-from anyface.output import guess_suffix, to_json, to_jsonable
+from anyface.output import buffer_contents, guess_suffix, to_json, to_jsonable
 from anyface.params import Param
 from anyface.progress import RunCancelled
 from anyface.schema import input_schema, read_arguments, result_schema
@@ -330,9 +330,10 @@ def answer_as(wants_file: bool) -> Any:
     from starlette.responses import FileResponse, Response
 
     def answer(result: Any) -> Any:
-        if wants_file and isinstance(result, (bytes, bytearray)):
-            name = "result" + guess_suffix(bytes(result))
-            return Response(bytes(result), media_type=media_type_of(name), headers=attachment(name))
+        contents = buffer_contents(result)
+        if wants_file and isinstance(contents, (bytes, bytearray)):
+            name = "result" + guess_suffix(bytes(contents))
+            return Response(bytes(contents), media_type=media_type_of(name), headers=attachment(name))
         if wants_file and isinstance(result, Path) and result.is_file():
             return FileResponse(result, media_type=media_type_of(result.name), headers=attachment(result.name))
         return Response(f'{{"result":{to_json(result, compact=True)}}}', media_type="application/json")

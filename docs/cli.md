@@ -17,6 +17,24 @@ python app.py --help
 
 The result is printed to stdout: text as it is, everything else as JSON. Returned `bytes` are written as they are when the output is redirected (`python app.py > out.png`). Windows PowerShell changes binary output on its way to the file, so put `cmd /c --%` in front there: `cmd /c --% python app.py > out.png`. Progress updates and errors go to stderr, so stdout holds only the result.
 
+## Exit codes
+
+A script that calls a tool can tell how it went from the exit status alone:
+
+| Code | Meaning | Examples |
+| --- | --- | --- |
+| `0` | The run worked. | A result was printed, or `--help` was shown. |
+| `1` | The tool failed while running. | The function raised an exception, a generator stopped halfway with an error, or the program gave up on its own, such as `--completion tcsh`. |
+| `2` | The input was wrong. | An unknown option or value, a missing argument, an unknown command, or clashing server flags. This is argparse's own code for a bad command line. |
+
+Chain the next command on success with `&&`, which runs the second command only when the first exits `0`:
+
+```bash
+python app.py photo.jpg --width 400 && echo done
+```
+
+`&&` works in bash, zsh, fish and PowerShell 7. The Windows PowerShell 5.1 that ships with Windows has no `&&`; put the commands on separate lines and check `$LASTEXITCODE`, or use `cmd /c "python app.py ... && echo done"`.
+
 ## Several functions in one file
 
 Each function becomes a subcommand, named with dashes:
@@ -39,7 +57,7 @@ def process(folder: Path):
 
 ## Shell completion
 
-`--completion bash`, `zsh` or `powershell` prints a completion script for function names, `--options`, the choices of a `Literal` or `Enum`, and the server options after `--web`, `--api` or `--mcp`. It needs no extra package.
+`--completion bash`, `zsh`, `fish` or `powershell` prints a completion script for function names, `--options`, the choices of a `Literal` or `Enum`, and the server options after `--web`, `--api` or `--mcp`. It needs no extra package.
 
 ```bash
 source <(./text_tools.py --completion bash)                                 # in ~/.bashrc

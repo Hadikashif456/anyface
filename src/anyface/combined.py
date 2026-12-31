@@ -11,7 +11,7 @@ from anyface.rest import api_from, run_server
 from anyface.security import is_https, warn_if_public
 from anyface.server import RunningServer, bind_socket, start_uvicorn
 from anyface.spec import FunctionSpec
-from anyface.web import CHUNK_BYTES, SECURITY_HEADERS, Response, WebApp, app_from, body_length, message_page
+from anyface.web import SECURITY_HEADERS, Response, WebApp, app_from, asked_part, body_length, message_page
 
 API_PREFIX = "/api"
 
@@ -46,7 +46,8 @@ def web_asgi(web: WebApp) -> Callable[[Any, Receive, Send], Awaitable[None]]:
         if response is None and method == "POST":
             response = await receive_form(web, path, headers, receive)
         elif response is None and method == "GET":
-            response = await asyncio.to_thread(web.handle_get, path)
+            found = await asyncio.to_thread(web.handle_get, path)
+            response = asked_part(found, headers if scope["method"] == "GET" else {})
         elif response is None:
             response = message_page(405, "Not allowed", "The web form only answers GET and POST.")
         await send_response(send, response, with_body=scope["method"] != "HEAD")
@@ -93,9 +94,9 @@ async def send_response(send: Send, response: Response, with_body: bool) -> None
         }
     )
     if with_body and response.file is not None:
-        with response.file.open("rb") as file:
-            while chunk := await asyncio.to_thread(file.read, CHUNK_BYTES):
-                await send({"type": "http.response.body", "body": chunk, "more_body": True})
+        chunks = response.chunks()
+        while chunk := await asyncio.to_thread(next, chunks, b""):
+            await send({"type": "http.response.body", "body": chunk, "more_body": True})
         await send({"type": "http.response.body", "body": b""})
         return
     await send({"type": "http.response.body", "body": response.body if with_body else b""})

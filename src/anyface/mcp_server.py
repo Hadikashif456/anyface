@@ -14,7 +14,7 @@ from anyface.errors import ConversionError, well_formed
 from anyface.execution import Run, Runner, TooManyRuns, public_error
 from anyface.network import check_port_free, display_host
 from anyface.options import ServerOptions
-from anyface.output import guess_suffix, to_json, to_jsonable, to_line, to_text
+from anyface.output import buffer_contents, guess_suffix, to_json, to_jsonable, to_line, to_text
 from anyface.params import Param
 from anyface.rest import RequestGuard, run_server
 from anyface.schema import fits, property_schema, read_arguments, result_schema, with_numbers
@@ -186,14 +186,17 @@ def content_blocks(result: Any) -> list[dict[str, Any]]:
     for item in items:
         mime = image_type(item)
         if mime:
-            blocks.append({"type": "image", "data": base64.b64encode(item).decode("ascii"), "mimeType": mime})
+            blocks.append(
+                {"type": "image", "data": base64.b64encode(buffer_contents(item)).decode("ascii"), "mimeType": mime}
+            )
         else:
             blocks.append({"type": "text", "text": result_text(item)})
     return blocks
 
 
 def image_type(value: Any) -> str | None:
-    return IMAGE_TYPES.get(guess_suffix(bytes(value))) if isinstance(value, (bytes, bytearray)) else None
+    contents = buffer_contents(value)
+    return IMAGE_TYPES.get(guess_suffix(bytes(contents))) if isinstance(contents, (bytes, bytearray)) else None
 
 
 def result_text(result: Any) -> str:

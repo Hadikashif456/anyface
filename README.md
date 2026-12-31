@@ -4,7 +4,7 @@
 
 **Write a Python function once. Get a CLI, a web form, a REST API and an MCP tool.**
 
-[Documentation][docs-link] · [Quick Start](#2-quick-start) · [Usage](#4-usage) · [Security](#6-security) · [Contributing][contributing-link] · [Issues][issues-link]
+[Try it in your browser][demo-link] · [Documentation][docs-link] · [Quick Start](#2-quick-start) · [Usage](#4-usage) · [Security](#6-security) · [Contributing][contributing-link] · [Issues][issues-link]
 
 </div>
 
@@ -78,6 +78,10 @@ python app.py --web --reload                      # restart the server when the 
 python app.py --mcp                               # MCP server for AI assistants
 ```
 
+The [live demos][demo-link] run in your browser, with nothing to install: edit the Python and see all four interfaces change.
+
+If anyface saves you some work, a star on GitHub helps other people find it.
+
 ## `3` [Installation](#3-installation)
 
 anyface needs Python 3.10 or newer.
@@ -133,7 +137,7 @@ ruff check .
 | --- | --- |
 | `src/anyface/` | The package. [How it works][architecture-link] explains each part. |
 | `examples/` | Runnable demos: image resizing, CSV summaries, invoices, text tools, a unit converter, QR codes, Markdown to HTML and an async page fetch. |
-| `examples/deploy/`, `examples/huggingface-space/` | The files the deployment guides use, built and checked in CI. |
+| `examples/deploy/` | The files the deployment guide uses, built and checked in CI. |
 | `docs/` | The documentation site, built with MkDocs Material (`pip install -e ".[docs]"`, then `mkdocs serve`). |
 | `tests/` | The test suite. |
 | `benchmarks/` | Start-up, request and upload measurements, with results. |
@@ -159,7 +163,7 @@ Under each result, the web form shows the same call as a command line, and as a 
 
 `--timeout SECONDS`, `--max-runs N` and `--max-upload-mb MB` limit how long a function may take, how many run at once and how large a request may be. The [command line page](https://tejo0507.github.io/anyface/cli/#server-options) lists every option.
 
-A result that is a list of dicts with the same keys, or a pandas DataFrame, is shown in the web form as a table with one column per key, and the JSON stays one click away under it. Tables show the first 500 rows.
+A result that is a list of dicts with the same keys, a list of dataclasses, Pydantic models or named tuples with the same fields, or a pandas DataFrame, is shown in the web form as a table with one column per key, and the JSON stays one click away under it. Tables show the first 500 rows.
 
 Add `--reload` to `--web`, `--api` or both while you are building a tool. The server restarts on the same host, port and token whenever the script, or a `.py` file next to it, is saved. A save with a syntax error prints the error and waits for the next save instead of exiting. `--reload` does not work with `--mcp`, because MCP clients start and restart a stdio server themselves.
 
@@ -285,11 +289,12 @@ python text_tools.py --web     # a start page links to each function
 
 ### Shell completion
 
-`--completion bash`, `zsh` or `powershell` prints a completion script for the command line: function names, `--options`, and the choices of a `Literal` or `Enum`, plus the server options after `--web`, `--api` or `--mcp`. It needs no extra package.
+`--completion bash`, `zsh`, `fish` or `powershell` prints a completion script for the command line: function names, `--options`, and the choices of a `Literal` or `Enum`, plus the server options after `--web`, `--api` or `--mcp`. It needs no extra package.
 
 ```bash
 source <(./text_tools.py --completion bash)                     # in ~/.bashrc
 source <(./text_tools.py --completion zsh)                      # in ~/.zshrc, after compinit
+./text_tools.py --completion fish | source                      # in ~/.config/fish/config.fish
 ./text_tools.py --completion powershell | Out-String | Invoke-Expression   # in $PROFILE
 ```
 
@@ -381,7 +386,7 @@ Datetimes are passed on with or without a timezone, as given. The web picker has
 
 `async def` functions work in every interface. Parameters without a type hint take the type of their default value. Without a default, text from the command line and the web form stays text, and the REST API and MCP pass any JSON value on as it is.
 
-A function can return `bytes`, for an image or a PDF made in memory. The CLI writes them as they are when the output is redirected (`python app.py > out.png`), the web form offers them as a download, the REST API sends them as base64 or as a file, and MCP sends images as images. In Windows PowerShell, save it with `cmd /c --% python app.py > out.png`, because PowerShell changes binary output.
+A function can return `bytes`, for an image or a PDF made in memory. The CLI writes them as they are when the output is redirected (`python app.py > out.png`), the web form offers them as a download, the REST API sends them as base64 or as a file, and MCP sends images as images. Returning an `io.BytesIO` works the same way, and an `io.StringIO` is shown as text. In Windows PowerShell, save it with `cmd /c --% python app.py > out.png`, because PowerShell changes binary output.
 
 ### Progress for slow functions
 
@@ -513,7 +518,7 @@ You get a clear error when the function is registered, naming the parameter and 
 Most programs work unchanged. [Upgrading to 1.0][migration-link] lists what behaves differently.
 
 **Can I deploy it publicly?**
-Yes, with `--token-env` and behind a TLS proxy, or on a VPN. The [Docker and Caddy guide][deploy-link] sets up a container with token login and HTTPS, and the [Hugging Face Spaces guide][spaces-link] puts a tool online for free. See also [Requiring a token](#requiring-a-token).
+Yes, with `--token-env` and behind a TLS proxy, or on a VPN. The [Docker and Caddy guide][deploy-link] sets up a container with token login and HTTPS. See also [Requiring a token](#requiring-a-token).
 
 ## `10` [Roadmap](#10-roadmap)
 
@@ -527,6 +532,11 @@ Yes, with `--token-env` and behind a TLS proxy, or on a VPN. The [Docker and Cad
 **Next**
 
 - [ ] A Stop button for running jobs in the web form (#100)
+- [ ] Players for returned audio and video, and CSV downloads for tables (#125, #127)
+- [ ] What a function prints, shown in the web form (#144)
+- [ ] Returned Pillow images and Matplotlib figures shown as pictures (#142, #143)
+- [ ] Sound and files for AI assistants (#163, #164)
+- [ ] fish in `--completion` (#126)
 
 **Being considered**
 
@@ -561,13 +571,13 @@ anyface is [MIT][license-link] licensed. Copyright © 2026 Tejo Sridhar M V S.
 
 [pypi-shield]: https://img.shields.io/pypi/v/anyface-py?style=flat-square&label=PyPI&color=3775A9
 [pypi-link]: https://pypi.org/project/anyface-py/
+[demo-link]: https://anyface-py.vercel.app/demo
 [docs-link]: https://tejo0507.github.io/anyface/
 [types-link]: https://tejo0507.github.io/anyface/types/
 [register-link]: https://tejo0507.github.io/anyface/types/#your-own-types
 [architecture-link]: https://tejo0507.github.io/anyface/architecture/
 [migration-link]: https://tejo0507.github.io/anyface/migration/
 [deploy-link]: https://tejo0507.github.io/anyface/deploy/
-[spaces-link]: https://tejo0507.github.io/anyface/huggingface-spaces/
 [stars-shield]: https://img.shields.io/github/stars/Tejo0507/anyface?style=flat-square&label=stars
 [stars-link]: https://github.com/Tejo0507/anyface/stargazers
 [good-first-issue-link]: https://github.com/Tejo0507/anyface/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22good%20first%20issue%22

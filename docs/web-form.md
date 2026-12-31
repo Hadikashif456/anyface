@@ -12,6 +12,7 @@ The form uses only the standard library, so it works with a plain `pip install a
 Every parameter becomes a field, labelled with its name and help text:
 
 - `Path` becomes a file upload, and `list[Path]` a multi-file upload.
+- A file can also be dropped on the page. A form with one file field takes it anywhere, and with more than one it goes to the field it is dropped on. The field that will take it is highlighted.
 - `Literal` and `Enum` become a dropdown, and a list of them becomes one checkbox per choice.
 - `date`, `time` and `datetime` become date and time pickers.
 - Lists take one item per line, and `dict[str, X]` one `key=value` per line. Text in a list keeps the spaces around it, empty lines are left out, and spaces around a key or a value are ignored. Lists of models take JSON.
@@ -24,8 +25,9 @@ A rejected submit keeps what was typed, shows the error under the field, and mov
 ## Results
 
 - Text is shown with a Copy button.
-- A list of dicts with the same keys, or a pandas DataFrame, is shown as a table with one column per key. The first 500 rows are shown, and the full JSON sits in a collapsed section under the table.
-- A returned `Path` or `bytes` can be downloaded, and images show inline. Each file in a returned list gets its own link.
+- `http://` and `https://` addresses in text and table cells are links that open in a new tab. Copy still gives the plain text.
+- A list of dicts with the same keys, a list of dataclasses, Pydantic models or named tuples with the same fields, or a pandas DataFrame, is shown as a table with one column per key. The first 500 rows are shown, and the full JSON sits in a collapsed section under the table. **Download CSV** saves every row in the first row's column order. The file is UTF-8 with a BOM for Excel. Missing values are empty. To discourage spreadsheet formulas, text cells and headings starting with `=`, `+`, `-` or `@` after leading whitespace get a leading apostrophe. Negative numbers stay numeric.
+- A returned `Path` or `bytes` can be downloaded, and the link says the size of the file. Images show inline, and audio and video files get a player above their download link. The player can jump ahead without loading the whole file first. Each file in a returned list gets its own link.
 - A generator's items appear while it is still running. If it raised halfway through, the items produced before the error stay above it.
 
 Under each result, the form shows the same call as a command line, and as a `curl` request when the API is served too, so a run that worked in the browser can go straight into a script. On Windows both lines are written for PowerShell, unless the server was started from Git Bash. With `--token-env`, the `curl` line reads the token from `$ANYFACE_TOKEN` and never shows it. Runs that uploaded a file skip both lines, because the file only exists on the server, and so do functions with a [secret input](types.md#how-an-input-looks).

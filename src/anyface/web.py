@@ -4,15 +4,17 @@ import base64
 import contextlib
 import hashlib
 import hmac
+import io
 import mimetypes
+import re
 import secrets
 import socket
 import sys
 import tempfile
 import threading
 import time
-from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from collections.abc import Generator, Mapping, Sequence
+from dataclasses import dataclass, replace
 from html import escape
 from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -27,7 +29,7 @@ from anyface.execution import Run, Runner, TooManyRuns
 from anyface.forms import FormState, read_inputs, render_inputs, title_case
 from anyface.network import check_port_free, display_host, local_url, port_message, proxy_note
 from anyface.options import DEFAULT_MAX_UPLOAD_MB, MEGABYTE, ServerOptions, clean_root_path
-from anyface.output import guess_suffix, to_line
+from anyface.output import buffer_contents, guess_suffix, to_line
 from anyface.params import Param
 from anyface.progress import progress_text
 from anyface.results import error_box, result_parts
@@ -54,6 +56,7 @@ PAGE = Template(TEMPLATES.joinpath("page.html").read_text(encoding="utf-8"))
 PAGE_SCRIPT = TEMPLATES.joinpath("page.js").read_text(encoding="utf-8")
 PAGE_SCRIPT_HASH = "sha256-" + base64.b64encode(hashlib.sha256(PAGE_SCRIPT.encode()).digest()).decode("ascii")
 
+BYTE_RANGE = re.compile(r"bytes=(?P<first>\d{0,18})-(?P<last>\d{0,18})", re.ASCII)
 QUICK_RUN_SECONDS = 2.0
 REFRESH_SECONDS = 1
 MAX_JOBS = 100
@@ -73,8 +76,9 @@ SECURITY_HEADERS = (
     ("Referrer-Policy", "same-origin"),
     (
         "Content-Security-Policy",
-        f"default-src 'none'; script-src '{PAGE_SCRIPT_HASH}'; style-src 'unsafe-inline'; img-src 'self'; "
-        "connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+        f"default-src 'none'; script-src '{PAGE_SCRIPT_HASH}'; style-src 'unsafe-inline'; "
+        "img-src 'self'; media-src 'self'; connect-src 'self'; form-action 'self'; "
+        "base-uri 'none'; frame-ancestors 'none'",
     ),
 )
 
@@ -86,10 +90,47 @@ class Response:
     content_type: str = "text/html; charset=utf-8"
     headers: tuple[tuple[str, str], ...] = ()
     file: Path | None = None
+    part: range | None = None
 
     @property
     def length(self) -> int:
+        if self.part is not None:
+            return len(self.part)
         return self.file.stat().st_size if self.file is not None else len(self.body)
+
+    def chunks(self) -> Generator[bytes, None, None]:
+        if self.file is None:
+            yield self.body
+            return
+        remaining = self.length
+        with self.file.open("rb") as file:
+            file.seek(self.part.start if self.part is not None else 0)
+            while remaining > 0 and (chunk := file.read(min(remaining, CHUNK_BYTES))):
+                remaining -= len(chunk)
+                yield chunk
+
+
+def asked_part(response: Response, headers: Mapping[str, str]) -> Response:
+    if response.file is None:
+        return response
+    size = response.length
+    whole = replace(response, headers=(*response.headers, ("Accept-Ranges", "bytes")))
+    asked = BYTE_RANGE.fullmatch(headers.get("Range") or "")
+    if asked is None or headers.get("If-Range"):
+        return whole
+    first, last = asked["first"], asked["last"]
+    if first:
+        start, stop = int(first), min(int(last) + 1, size) if last else size
+        if last and int(last) < start:
+            return whole
+    elif last:
+        start, stop = max(size - int(last), 0), size
+    else:
+        return whole
+    if start >= size:
+        return Response(416, b"", headers=(("Content-Range", f"bytes */{size}"),))
+    span = ("Content-Range", f"bytes {start}-{stop - 1}/{size}")
+    return replace(whole, status=206, headers=(*whole.headers, span), part=range(start, stop))
 
 
 class PostedForm:
@@ -324,12 +365,13 @@ class WebApp:
             return error_box(f"The result can't be shown: {error}.")
 
     def result_box(self, job: Job, result: Any, commands_html: str = "") -> str:
-        parts = result_parts(result, lambda file: self.offer_file(job, file))
+        parts = result_parts(result, lambda file, name: self.offer_file(job, file, name))
         return f'<section class="card result"><h2>Result</h2>{parts}{commands_html}</section>'
 
-    def offer_file(self, job: Job, result: Path | bytes) -> tuple[str, str]:
+    def offer_file(self, job: Job, result: Path | bytes | io.BytesIO, name: str | None) -> tuple[str, str]:
         if not isinstance(result, Path):
-            result = job.folder.save("result" + guess_suffix(bytes(result)), bytes(result))
+            contents = bytes(buffer_contents(result))
+            result = job.folder.save(name or "result" + guess_suffix(contents), contents)
         token = secrets.token_urlsafe(16)
         self.downloads[token] = result
         job.downloads.append(token)
@@ -360,7 +402,8 @@ class WebApp:
             f'<form class="card" method="post" action="{escape(self.root)}/run/{quote(spec.name)}"'
             ' enctype="multipart/form-data">'
             f"{render_inputs(spec, state or FormState())}"
-            '<button type="submit" data-busy="Running...">Run</button></form>'
+            '<button type="submit" data-busy="Running...">Run</button>'
+            f'<a class="clear-form" href="{escape(self.root)}/run/{quote(spec.name)}">Clear form</a></form>'
             f"{result_html}<script>{PAGE_SCRIPT}</script>"
         )
         return self.page(title_case(spec.name), body)
@@ -497,10 +540,12 @@ def make_handler(app: WebApp) -> type[BaseHTTPRequestHandler]:
             return "anyface"
 
         def do_GET(self) -> None:
-            self.reply(app.guard("GET", self.path, self.header_map()) or app.handle_get(self.path))
+            headers = self.header_map()
+            self.reply(app.guard("GET", self.path, headers) or asked_part(app.handle_get(self.path), headers))
 
         def do_HEAD(self) -> None:
-            self.reply(app.guard("GET", self.path, self.header_map()) or app.handle_get(self.path), with_body=False)
+            refused = app.guard("GET", self.path, self.header_map())
+            self.reply(refused or asked_part(app.handle_get(self.path), {}), with_body=False)
 
         def do_POST(self) -> None:
             refused = app.guard("POST", self.path, self.header_map())
@@ -546,12 +591,8 @@ def make_handler(app: WebApp) -> type[BaseHTTPRequestHandler]:
             self.end_headers()
             if not with_body:
                 return
-            if response.file is None:
-                self.wfile.write(response.body)
-                return
-            with response.file.open("rb") as file:
-                while chunk := file.read(CHUNK_BYTES):
-                    self.wfile.write(chunk)
+            for chunk in response.chunks():
+                self.wfile.write(chunk)
 
         def handle(self) -> None:
             try:

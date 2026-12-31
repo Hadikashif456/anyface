@@ -4,6 +4,12 @@ Thanks for helping! Bug reports, ideas and pull requests are all welcome.
 
 Questions and early ideas go in [Discussions](https://github.com/Tejo0507/anyface/discussions). Issues are for bugs and agreed pieces of work. To take an issue, comment on it and it will be assigned to you.
 
+## A person behind every change
+
+Using AI to help is completely fine. We just don't accept work done fully by AI with no human involved, so we check this with everyone.
+
+If there's a person behind your pull request, or you'd like to take an issue, please star the repo and say hi in a comment. That's how we know it's a person and not only a bot or an AI, since an AI working alone usually can't star a repo.
+
 ## Set up
 
 [![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/Tejo0507/anyface)

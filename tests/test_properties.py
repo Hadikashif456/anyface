@@ -1,3 +1,5 @@
+import csv
+import io
 import json
 import shlex
 from datetime import date, datetime, time, timedelta
@@ -9,7 +11,7 @@ import pytest
 
 pytest.importorskip("hypothesis")
 
-from hypothesis import HealthCheck, given, settings  # noqa: E402
+from hypothesis import HealthCheck, example, given, settings  # noqa: E402
 from hypothesis import strategies as st  # noqa: E402
 
 from anyface import App, ConversionError  # noqa: E402
@@ -17,6 +19,7 @@ from anyface.cli import build_parser, item_text, read_values  # noqa: E402
 from anyface.commands import cli_command  # noqa: E402
 from anyface.output import to_json, to_jsonable  # noqa: E402
 from anyface.params import build_param  # noqa: E402
+from anyface.results import table_csv  # noqa: E402
 from anyface.schema import fits, json_schema  # noqa: E402
 from anyface.uploads import Folder, FormError, FormReader, safe_filename  # noqa: E402
 
@@ -162,3 +165,31 @@ def test_upload_names_are_always_one_plain_path_part(name):
     cleaned = safe_filename(name)
     assert cleaned and Path(cleaned).name == cleaned and cleaned not in (".", "..")
     assert len(cleaned) <= 151
+
+
+csv_text = st.text(st.characters(exclude_characters="\x00", exclude_categories=["Cs"]), max_size=20)
+plain_text = csv_text.filter(lambda s: not s.lstrip().startswith(("=", "+", "-", "@")))
+formula_text = st.tuples(st.sampled_from(["", " ", "\t"]), st.sampled_from(["=", "+", "-", "@"]), csv_text).map("".join)
+csv_cell = st.one_of(
+    plain_text.map(lambda s: (s, s)),
+    formula_text.map(lambda s: (s, "'" + s)),
+    (st.integers() | st.floats(allow_nan=False, allow_infinity=False)).map(lambda n: (n, str(n))),
+    st.just((None, "")),
+)
+
+
+@st.composite
+def csv_tables(draw):
+    width = draw(st.integers(min_value=1, max_value=5))
+    return draw(st.lists(st.lists(csv_cell, min_size=width, max_size=width), min_size=1, max_size=6))
+
+
+@fast
+@example([[('café, "東京"\r\n', 'café, "東京"\r\n'), (-42, "-42"), (" -42", "' -42"), (None, "")]])
+@given(csv_tables())
+def test_table_csv_roundtrips_through_csv_reader(table):
+    headers = [f"column {i}" for i in range(len(table[0]))]
+    rows = [dict(zip(headers, (value for value, _ in row), strict=True)) for row in table]
+    data = table_csv(rows)
+    parsed = list(csv.reader(io.StringIO(data.decode("utf-8-sig"), newline="")))
+    assert parsed == [headers] + [[expected for _, expected in row] for row in table]

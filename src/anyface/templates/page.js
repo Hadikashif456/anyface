@@ -29,7 +29,71 @@
     });
   });
 
+  function draggingFiles(event) {
+    return Boolean(event.dataTransfer) && Array.from(event.dataTransfer.types).includes("Files");
+  }
+
+  function dropInput(event) {
+    var inputs = Array.from(document.querySelectorAll('form input[type="file"]'));
+    if (inputs.length === 1) return inputs[0];
+    return inputs.find(function (input) {
+      return input.closest(".field").contains(event.target);
+    });
+  }
+
+  function markDropField(input) {
+    var field = input ? input.closest(".field") : null;
+    document.querySelectorAll(".field.drag-over").forEach(function (marked) {
+      if (marked !== field) marked.classList.remove("drag-over");
+    });
+    if (field) field.classList.add("drag-over");
+  }
+
+  function noteOnlyFirstUsed(input) {
+    var note = document.createElement("p");
+    note.className = "help drop-note";
+    note.setAttribute("role", "status");
+    input.after(note);
+    note.textContent = "Only " + input.files[0].name + " was used. This field takes one file.";
+  }
+
+  document.addEventListener("change", function (event) {
+    var note = event.target.type === "file" && event.target.parentNode.querySelector(".drop-note");
+    if (note) note.remove();
+  });
+
+  document.addEventListener("dragover", function (event) {
+    if (!draggingFiles(event)) return;
+    event.preventDefault();
+    var input = dropInput(event);
+    event.dataTransfer.dropEffect = input ? "copy" : "none";
+    markDropField(input);
+  });
+
+  document.addEventListener("dragleave", function (event) {
+    if (!event.relatedTarget) markDropField(null);
+  });
+
+  document.addEventListener("drop", function (event) {
+    if (!draggingFiles(event)) return;
+    event.preventDefault();
+    markDropField(null);
+    var input = dropInput(event);
+    var files = event.dataTransfer.files;
+    if (!input || !files.length) return;
+    var extra = !input.multiple && files.length > 1;
+    if (extra) {
+      var first = new DataTransfer();
+      first.items.add(files[0]);
+      files = first.files;
+    }
+    input.files = files;
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+    if (extra) noteOnlyFirstUsed(input);
+  });
+
   function selectText(pre) {
+    pre.hidden = false;
     var range = document.createRange();
     range.selectNodeContents(pre);
     var selection = window.getSelection();
@@ -63,6 +127,21 @@
       function () { selectText(pre); reportCopy(button, false); }
     );
   });
+
+  document.addEventListener("click", function (event) {
+    var button = event.target.closest("button[data-checklist]");
+    if (!button) return;
+    var field = button.closest(".field");
+    field.querySelectorAll('input[type="checkbox"]').forEach(function (box) {
+      box.checked = button.dataset.checklist === "all";
+    });
+  });
+
+  function showChecklistActions() {
+    document.querySelectorAll(".checklist-actions").forEach(function (actions) {
+      actions.hidden = false;
+    });
+  }
 
   function showCopyButtons() {
     document.querySelectorAll(".output button.copy").forEach(function (button) {
@@ -106,6 +185,7 @@
     document.title = next.title;
     document.querySelector("main").replaceWith(next.querySelector("main"));
     showCopyButtons();
+    showChecklistActions();
     var result = document.querySelector(".result");
     if (result) {
       result.tabIndex = -1;
@@ -114,5 +194,6 @@
   }
 
   showCopyButtons();
+  showChecklistActions();
   follow(0);
 })();

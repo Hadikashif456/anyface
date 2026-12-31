@@ -1,4 +1,6 @@
 import asyncio
+import base64
+import io
 import json
 from contextlib import closing
 from dataclasses import dataclass
@@ -114,6 +116,18 @@ def echo_pairs(counts: dict[str, int], corner: tuple[int, int] = (1, 2)) -> dict
     return {"counts": counts, "corner": corner}
 
 
+def report_file() -> io.BytesIO:
+    report = io.BytesIO(b"%PDF-1.4 contents")
+    report.seek(5)
+    return report
+
+
+def report_text() -> io.StringIO:
+    report = io.StringIO("hello\nworld")
+    report.seek(5)
+    return report
+
+
 CASES = [
     (echo_number, ["5"], [("value", "5")], {"value": 5}, 5),
     (echo_number, ["5", "--twice"], [("value", "5"), ("twice", "on")], {"value": 5, "twice": True}, 10),
@@ -159,6 +173,8 @@ CASES = [
         {"counts": {"a": 1}, "corner": [3, 4]},
         {"counts": {"a": 1}, "corner": [3, 4]},
     ),
+    (report_file, [], [], {}, base64.b64encode(b"%PDF-1.4 contents").decode("ascii")),
+    (report_text, [], [], {}, "hello\nworld"),
 ]
 
 

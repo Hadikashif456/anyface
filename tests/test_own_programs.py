@@ -1,17 +1,23 @@
+import gzip
 import io
 import os
+import struct
 import subprocess
 import sys
 import wave
+import zipfile
 from contextlib import closing
 from dataclasses import dataclass
 from fractions import Fraction
+from pathlib import Path
+from typing import NamedTuple
 
 import pytest
 
 from anyface import App, ConversionError
 from anyface.commands import cli_command
 from anyface.output import guess_suffix
+from anyface.results import file_block, result_parts
 from anyface.web import WebApp
 
 
@@ -174,3 +180,152 @@ def test_a_sound_is_offered_as_a_wav_file():
         sound.setframerate(8000)
         sound.writeframes(bytes(10))
     assert guess_suffix(out.getvalue()) == ".wav"
+
+
+@pytest.mark.parametrize(
+    ("content", "suffix"),
+    [
+        (b"ID3\x03\x00\x00\x00\x00\x00\x00", ".mp3"),
+        (b"\xff\xfb\x90\x00", ".mp3"),
+        (b"\xff\xf3\x90\x00", ".mp3"),
+        (b"OggS\x00\x02", ".ogg"),
+        (b"fLaC\x00\x00\x00\x22", ".flac"),
+        (b"\x00\x00\x00\x18ftypisom", ".mp4"),
+        (b"\x00\x00\x00\x18ftypheic", ".heic"),
+        (b"\x00\x00\x00\x18ftypheix", ".heic"),
+        (b"\x00\x00\x00\x18ftypmif1", ".heic"),
+        (b"\x00\x00\x00\x18ftypavif", ".avif"),
+        (b"\x00\x00\x00\x18ftypM4A ", ".m4a"),
+        (b"ftypisom", ".bin"),
+        (b"\xff\x00\x90\x00", ".bin"),
+    ],
+)
+def test_returned_sound_and_video_bytes_keep_their_extension(content, suffix):
+    assert guess_suffix(content) == suffix
+
+
+def test_returned_avif_shows_as_picture_and_m4a_gets_a_player():
+    def link(result, name):
+        return name, name
+
+    assert '<img src="result.avif"' in file_block(b"picture", lambda result, name: link(result, "result.avif"))
+    assert '<audio controls src="result.m4a">' in file_block(b"sound", lambda result, name: link(result, "result.m4a"))
+    assert "<img" not in file_block(b"picture", lambda result, name: link(result, "result.heic"))
+
+
+def test_download_links_say_the_size_of_the_file_and_keep_its_name(tmp_path):
+    def link(result, name):
+        return "/download/1", name or (result.name if isinstance(result, Path) else "result.bin")
+
+    report = tmp_path / "report.pdf"
+    report.write_bytes(bytes(40 * 1024))
+    assert 'download="report.pdf">Download report.pdf (40 KB)</a>' in file_block(report, link)
+
+    contents = bytes(1_500_000)
+    read_to_the_end = io.BytesIO(contents)
+    read_to_the_end.seek(0, io.SEEK_END)
+    for result in (contents, bytearray(contents), io.BytesIO(contents), read_to_the_end):
+        assert 'download="result.bin">Download result.bin (1.4 MB)</a>' in file_block(result, link)
+    assert read_to_the_end.tell() == len(contents)
+
+    assert 'download="result.csv">Download CSV (9 B)</a>' in result_parts([{"a": 1}], link)
+
+
+@pytest.mark.parametrize(
+    ("size", "shown"),
+    [(0, "0 B"), (1023, "1023 B"), (1024, "1 KB"), (1536, "1.5 KB"), (1024**2 - 1, "1 MB"), (1024**2, "1 MB")],
+)
+def test_file_sizes_are_easy_to_read(size, shown):
+    assert f"({shown})</a>" in file_block(bytes(size), lambda result, name: ("/download/1", "result.bin"))
+
+
+@dataclass
+class City:
+    name: str
+    people: int
+
+
+class Town(NamedTuple):
+    name: str
+    people: int
+
+
+class Pair(NamedTuple):
+    first: object
+    second: object
+
+
+def city_model(name: str, people: int):
+    model = pytest.importorskip("pydantic").create_model("CityModel", name=(str, ...), people=(int, ...))
+    return model(name=name, people=people)
+
+
+def named_link(result, name):
+    return "/download/1", name or "result.bin"
+
+
+@pytest.mark.parametrize("make", [City, Town, city_model])
+def test_a_list_of_objects_with_fields_shows_as_a_table_with_a_csv(make):
+    offered = []
+
+    def link(result, name):
+        offered.append(result)
+        return named_link(result, name)
+
+    shown = result_parts([make("<Oslo>", 700_000), make("Lima", 10_000_000)], link)
+    assert '<th scope="col">name</th><th scope="col" class="number">people</th>' in shown
+    assert '<td>&lt;Oslo&gt;</td><td class="number">700000</td>' in shown
+    assert 'download="result.csv">Download CSV' in shown
+    assert offered == [b"\xef\xbb\xbfname,people\r\n<Oslo>,700000\r\nLima,10000000\r\n"]
+
+
+def test_a_list_of_objects_and_a_file_still_shows_the_file():
+    shown = result_parts([City("Oslo", 700_000), b"contents"], named_link)
+    assert 'download="result.bin"' in shown and "<table>" not in shown
+
+
+@pytest.mark.parametrize(
+    "result",
+    [
+        City("Oslo", 700_000),
+        Pair(City("Oslo", 700_000), City("Lima", 10_000_000)),
+        [City("Oslo", 700_000), Ratio(1, 2)],
+        [City("Oslo", 700_000), "Lima"],
+        [City, City],
+    ],
+)
+def test_objects_that_are_not_rows_stay_as_text(result):
+    assert "<table>" not in result_parts(result, named_link)
+
+
+def test_returned_svg_bmp_and_gzip_bytes_keep_their_extension():
+    bmp = b"BM" + struct.pack("<IHHI", 58, 0, 0, 54) + struct.pack("<IiiHH", 40, 1, 1, 1, 24)
+    bmp += bytes(24) + b"\x00\x00\xff\x00"
+    cases = [
+        (b'<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"><rect width="9" height="9"/></svg>', ".svg"),
+        (b'<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg"></svg>', ".svg"),
+        (b" \n\t<svg></svg>", ".svg"),
+        (b"\xef\xbb\xbf<!-- drawn --><!DOCTYPE svg><svg/>", ".svg"),
+        (b"<!--x-->" * 100 + b"<svg/>", ".svg"),
+        (b"<!--x-->" * 1000 + b"<svg/>", ".bin"),
+        (bmp, ".bmp"),
+        (gzip.compress(b"hello"), ".gz"),
+        (b"<svgx></svgx>", ".bin"),
+        (b'<?xml version="1.0"?><html><svg></svg></html>', ".bin"),
+        (b"<!DOCTYPE html><svg></svg>", ".bin"),
+        (b"BM this is ordinary text, not a picture", ".bin"),
+        (b"BM" + struct.pack("<IHHI", 26, 0, 0, 26) + struct.pack("<I", 40) + bytes(8), ".bin"),
+        (b"\x1f\x8b\x08", ".bin"),
+        (b"\x1f\x8b\x07" + bytes(7), ".bin"),
+        (b"\x1f\x8b\x08\xe0" + bytes(6), ".bin"),
+    ]
+    for content, suffix in cases:
+        assert guess_suffix(content) == suffix, content
+
+
+def test_empty_zip_download_keeps_its_extension():
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w"):
+        pass
+    assert guess_suffix(out.getvalue()) == ".zip"
+    assert guess_suffix(out.getvalue()[:4]) == ".bin"

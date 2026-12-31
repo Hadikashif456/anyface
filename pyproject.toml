@@ -53,7 +53,8 @@ docs = ["mkdocs-material>=9.5,<10"]
 anyface = "anyface.launcher:main"
 
 [project.urls]
-Homepage = "https://github.com/Tejo0507/anyface"
+Homepage = "https://anyface-py.vercel.app"
+Source = "https://github.com/Tejo0507/anyface"
 Documentation = "https://tejo0507.github.io/anyface/"
 Issues = "https://github.com/Tejo0507/anyface/issues"
 Changelog = "https://github.com/Tejo0507/anyface/blob/main/CHANGELOG.md"

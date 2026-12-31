@@ -1,21 +1,33 @@
 from __future__ import annotations
 
+import csv
+import dataclasses
+import io
 import json
+import re
 from collections.abc import Callable
 from html import escape
 from pathlib import Path
 from typing import Any
 
-from anyface.output import frame_rows, to_jsonable, to_text
+from anyface.output import buffer_contents, frame_rows, key_text, to_jsonable, to_text
 
-IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".bmp"}
+IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".bmp", ".avif"}
+AUDIO_SUFFIXES = {".wav", ".mp3", ".ogg", ".m4a", ".flac", ".aac"}
+VIDEO_SUFFIXES = {".mp4", ".webm", ".mov", ".m4v", ".ogv"}
 MAX_TABLE_ROWS = 500
+WEB_ADDRESS = re.compile(r"""\bhttps?://[^\s<>"\\]+""", re.IGNORECASE)
+CLOSING_BRACKETS = {")": "(", "]": "[", "}": "{"}
 
-Linker = Callable[["Path | bytes"], "tuple[str, str]"]
+Linker = Callable[["Path | bytes | io.BytesIO", "str | None"], "tuple[str, str]"]
 
 
 def is_file_result(value: Any) -> bool:
-    return isinstance(value, (bytes, bytearray)) or (isinstance(value, Path) and value.is_file())
+    return (
+        isinstance(value, (bytes, bytearray))
+        or (isinstance(value, io.BytesIO) and not value.closed)
+        or (isinstance(value, Path) and value.is_file())
+    )
 
 
 def result_parts(result: Any, link: Linker) -> str:
@@ -25,26 +37,86 @@ def result_parts(result: Any, link: Linker) -> str:
         return "".join(file_block(item, link) if is_file_result(item) else text_block(item) for item in result)
     rows = table_rows(result)
     if rows is not None:
-        return f"{table_block(rows)}<details><summary>JSON</summary>{text_block(rows)}</details>"
+        contents = table_csv(rows)
+        address, name = link(contents, "result.csv")
+        label = f"Download CSV ({size_text(len(contents))})"
+        download = f'<p class="table-note"><a href="{escape(address)}" download="{escape(name)}">{label}</a></p>'
+        return f"{table_block(rows)}{download}<details><summary>JSON</summary>{text_block(rows)}</details>"
     return text_block(result)
 
 
-def file_block(result: Path | bytes, link: Linker) -> str:
-    address, name = link(result)
+def file_block(result: Path | bytes | io.BytesIO, link: Linker) -> str:
+    address, name = link(result, None)
     href, shown = escape(address), escape(name)
-    image = f'<img src="{href}" alt="{shown}">' if Path(name).suffix.lower() in IMAGE_SUFFIXES else ""
-    return f'<div class="file">{image}<a href="{href}" download="{shown}">Download {shown}</a></div>'
+    suffix = Path(name).suffix.lower()
+    if suffix in IMAGE_SUFFIXES:
+        preview = f'<img src="{href}" alt="{shown}">'
+    elif suffix in AUDIO_SUFFIXES:
+        preview = f'<audio controls src="{href}"></audio>'
+    elif suffix in VIDEO_SUFFIXES:
+        preview = f'<video controls src="{href}"></video>'
+    else:
+        preview = ""
+    size = size_text(file_size(result))
+    return f'<div class="file">{preview}<a href="{href}" download="{shown}">Download {shown} ({size})</a></div>'
+
+
+def file_size(result: Path | bytes | io.BytesIO) -> int:
+    return result.stat().st_size if isinstance(result, Path) else len(buffer_contents(result))
+
+
+def size_text(size: int) -> str:
+    amount = float(size)
+    for unit in ("B", "KB", "MB", "GB"):
+        if round(amount, 1) < 1024:
+            return f"{amount:.1f}".removesuffix(".0") + f" {unit}"
+        amount /= 1024
+    return f"{amount:.1f}".removesuffix(".0") + " TB"
 
 
 def table_rows(result: Any) -> list[dict[Any, Any]] | None:
     rows = frame_rows(result)
     rows = result if rows is None else rows
-    if not isinstance(rows, (list, tuple)) or not rows or not all(isinstance(row, dict) for row in rows):
+    if not isinstance(rows, (list, tuple)) or has_fields(rows):
+        return None
+    rows = [to_jsonable(row) if has_fields(row) else row for row in rows]
+    if not rows or not all(isinstance(row, dict) for row in rows):
         return None
     keys = list(rows[0])
     if not keys or any(set(row) != set(keys) for row in rows):
         return None
-    return list(rows)
+    return rows
+
+
+def has_fields(value: Any) -> bool:
+    return not isinstance(value, type) and (
+        dataclasses.is_dataclass(value)
+        or hasattr(value, "model_dump")
+        or (isinstance(value, tuple) and hasattr(value, "_asdict"))
+    )
+
+
+def csv_cell(value: Any) -> str:
+    plain = to_jsonable(value)
+    if plain is None:
+        return ""
+    if isinstance(plain, str):
+        return "'" + plain if plain.lstrip().startswith(("=", "+", "-", "@")) else plain
+    return json.dumps(plain, ensure_ascii=False)
+
+
+def table_delimited(rows: list[dict[Any, Any]], delimiter: str) -> str:
+    keys = list(rows[0])
+    output = io.StringIO(newline="")
+    writer = csv.writer(output, delimiter=delimiter)
+    writer.writerow(csv_cell(key_text(key)) for key in keys)
+    for row in rows:
+        writer.writerow(csv_cell(row[key]) for key in keys)
+    return output.getvalue()
+
+
+def table_csv(rows: list[dict[Any, Any]]) -> bytes:
+    return table_delimited(rows, ",").encode("utf-8-sig")
 
 
 def table_block(rows: list[dict[Any, Any]]) -> str:
@@ -52,15 +124,17 @@ def table_block(rows: list[dict[Any, Any]]) -> str:
     numeric = {key for key in keys if all(is_number(row[key]) or row[key] is None for row in rows)}
     number_class = ' class="number"'
     head = "".join(f'<th scope="col"{number_class if key in numeric else ""}>{escape(str(key))}</th>' for key in keys)
-    body = "".join("<tr>" + "".join(table_cell(row[key]) for key in keys) + "</tr>" for row in rows[:MAX_TABLE_ROWS])
+    shown = rows[:MAX_TABLE_ROWS]
+    body = "".join("<tr>" + "".join(table_cell(row[key]) for key in keys) + "</tr>" for row in shown)
     note = ""
     if len(rows) > MAX_TABLE_ROWS:
         left_out = len(rows) - MAX_TABLE_ROWS
         note = (
             f'<p class="table-note">Showing the first {MAX_TABLE_ROWS} of {len(rows)} rows; '
-            f"{left_out} more are in the JSON.</p>"
+            f"{left_out} more are in the CSV and the JSON.</p>"
         )
-    return f'<div class="table-wrap"><table><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table></div>{note}'
+    table = f'<div class="table-wrap"><table><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table></div>{note}'
+    return output_block(table_delimited(shown, "\t"), table)
 
 
 def is_number(value: Any) -> bool:
@@ -74,18 +148,50 @@ def table_cell(value: Any) -> str:
     if is_number(plain):
         return f'<td class="number">{escape(str(plain))}</td>'
     text = plain if isinstance(plain, str) else json.dumps(plain, ensure_ascii=False)
-    return f"<td>{escape(text)}</td>"
+    return f"<td>{linked_text(text)}</td>"
+
+
+def linked_text(text: str) -> str:
+    parts = []
+    position = 0
+    for match in WEB_ADDRESS.finditer(text):
+        address = without_closing_punctuation(match[0])
+        if address.endswith("://"):
+            continue
+        shown = escape(address)
+        parts.append(escape(text[position : match.start()]))
+        parts.append(f'<a href="{shown}" target="_blank" rel="noopener noreferrer">{shown}</a>')
+        position = match.start() + len(address)
+    parts.append(escape(text[position:]))
+    return "".join(parts)
+
+
+def without_closing_punctuation(address: str) -> str:
+    unopened = {
+        closing: address.count(closing) - address.count(opening) for closing, opening in CLOSING_BRACKETS.items()
+    }
+    end = len(address)
+    while address[end - 1] in ".,;:!?'" or unopened.get(address[end - 1], 0) > 0:
+        end -= 1
+        if address[end] in unopened:
+            unopened[address[end]] -= 1
+    return address[:end]
+
+
+def output_block(text: str, visible: str = "") -> str:
+    pre = f"<pre hidden>{escape(text)}</pre>" if visible else f"<pre>{linked_text(text)}</pre>"
+    return (
+        f'<div class="output">{visible}{pre}'
+        '<button type="button" class="copy" hidden>Copy</button>'
+        '<span class="copy-status sr-only" role="status"></span></div>'
+    )
 
 
 def text_block(value: Any) -> str:
     text = to_text(value)
     if text is None:
         return "<p>Done.</p>"
-    return (
-        f'<div class="output"><pre>{escape(text)}</pre>'
-        '<button type="button" class="copy" hidden>Copy</button>'
-        '<span class="copy-status sr-only" role="status"></span></div>'
-    )
+    return output_block(text)
 
 
 def error_box(message: str) -> str:

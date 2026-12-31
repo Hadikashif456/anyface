@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 from anyface.cli import positional_names
 from anyface.spec import FunctionSpec, Param, option_params
 
-SHELLS = ("bash", "zsh", "powershell")
+SHELLS = ("bash", "zsh", "fish", "powershell")
 SERVER_FLAGS = ("--web", "--api", "--mcp")
 SERVE = "--serve"
 SAFE_WORD = re.compile(r"[A-Za-z0-9._:/@+=-]+")
@@ -33,6 +33,8 @@ def completion_script(specs: list[FunctionSpec], prog: str, shell: str, server_o
         return bash_script(commands, prog)
     if shell == "zsh":
         return zsh_script(commands, prog)
+    if shell == "fish":
+        return fish_script(commands, prog)
     return powershell_script(commands, prog)
 
 
@@ -126,6 +128,38 @@ def zsh_script(commands: dict[str, Words], prog: str) -> str:
     compadd -a choices || _files
 }}
 compdef {name} {prog}
+"""
+
+
+def fish_script(commands: dict[str, Words], prog: str) -> str:
+    serve = (
+        "contains -- --web (commandline -opc); or contains -- --api (commandline -opc); "
+        "or contains -- --mcp (commandline -opc)"
+    )
+    not_serve = f"not begin; {serve}; end"
+    has_commands = any(name and name != SERVE for name in commands)
+
+    def condition(name: str) -> str:
+        if name == SERVE:
+            return serve
+        if name:
+            return f"__fish_seen_subcommand_from {name}; and {not_serve}"
+        return f"__fish_use_subcommand; and {not_serve}" if has_commands else not_serve
+
+    lines = []
+    for name, words in commands.items():
+        guard = condition(name)
+        if words.values:
+            guard += "; and not __fish_prev_arg_in " + " ".join(words.values)
+        lines.append(f'complete -c {prog} -f -n "{guard}" -a "{" ".join(words.all)}"')
+        for flag, choices in words.values.items():
+            lines.append(
+                f'complete -c {prog} -f -n "{condition(name)}; and __fish_prev_arg_in {flag}" -a "{" ".join(choices)}"'
+            )
+    body = "\n".join(lines)
+    return f"""# fish completion for {prog}, made by anyface. Load it in ~/.config/fish/config.fish with:
+#   {prog} --completion fish | source
+{body}
 """
 
 

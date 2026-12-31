@@ -2,13 +2,14 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import re
 import sys
 from collections.abc import Iterator, Sequence
 from typing import Any
 
 from anyface.convert import choice_label, duration_text
-from anyface.errors import ConversionError
-from anyface.output import to_json, to_line, to_text
+from anyface.errors import ConversionError, Key
+from anyface.output import buffer_contents, to_json, to_line, to_text
 from anyface.params import COMMAND_LINE, CONTAINERS, Param, has_values
 from anyface.progress import Progress, progress_text
 from anyface.shell import powershell_rewrites_output, uses_powershell
@@ -20,8 +21,10 @@ TEXT_FORMATS = {
     "datetime": "YYYY-MM-DDTHH:MM[:SS][Z or +HH:MM]",
     "time": "HH:MM[:SS]",
     "timedelta": "PT1H30M, 1:30:00 or seconds",
+    "timezone": "Z or +HH:MM",
 }
 METAVARS = {"bytes": "FILE", "model": "JSON", "dict": "JSON", "tuple": "JSON", "any": "JSON", "list": "JSON"}
+STARTS_WITH_MINUS = re.compile(r"^-\.?\d")
 SERVER_HINT = "Run with --web for a browser form, --api for a REST API or --mcp for an MCP server."
 
 
@@ -30,6 +33,10 @@ class ClashingOptions(ValueError):
 
 
 class Parser(argparse.ArgumentParser):
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self._negative_number_matcher = STARTS_WITH_MINUS
+
     def _print_message(self, message: str, file: Any = None) -> None:
         try:
             super()._print_message(message, file)
@@ -54,7 +61,8 @@ def run_cli(specs: list[FunctionSpec], argv: Sequence[str], prog: str) -> Any:
     spec = specs[0] if len(specs) == 1 else next(s for s in specs if s.cli_name == getattr(args, COMMAND_DEST))
     values, errors = read_values(spec, args)
     if errors:
-        parser.error("; ".join(map(str, errors)))
+        positional = positional_names(spec.params)
+        parser.error("; ".join(format_error(spec, error, positional) for error in errors))
     if spec.streams:
         return stream_to_stdout(spec, values)
 
@@ -64,8 +72,9 @@ def run_cli(specs: list[FunctionSpec], argv: Sequence[str], prog: str) -> Any:
     except TypeError as error:
         explain(spec, values, error)
         raise
-    if isinstance(result, (bytes, bytearray)):
-        write_bytes(bytes(result))
+    contents = buffer_contents(result)
+    if isinstance(contents, (bytes, bytearray)):
+        write_bytes(bytes(contents))
         return result
     text = to_text(result)
     if text is not None:
@@ -92,6 +101,32 @@ def read_values(spec: FunctionSpec, args: argparse.Namespace) -> tuple[dict[str,
         except ConversionError as error:
             errors.append(error)
     return values, errors
+
+
+def format_error(spec: FunctionSpec, error: ConversionError, positional: set[str]) -> str:
+    if not error.path:
+        return str(error)
+    param = next((item for item in spec.params if item.name == error.path[0]), None)
+    if param is None or param.name in positional:
+        return str(error)
+    shown = error.path[:-1] if len(error.path) > 1 and isinstance(error.path[-1], int) else error.path
+    current = param
+    owner = ""
+    index = 1
+    while current.kind == "model" and index < len(shown):
+        part = shown[index]
+        if isinstance(part, (int, Key)):
+            break
+        field = next((item for item in current.fields if item.name == part), None)
+        if field is None:
+            break
+        owner = f"{owner}_{current.name}" if owner else current.name
+        current = field
+        index += 1
+    if current.kind == "model":
+        return str(error)
+    suffix = "".join(f"[{part}]" if isinstance(part, (int, Key)) else f".{part}" for part in shown[index:])
+    return f"{option_name(current, owner)}{suffix}: {error.message}"
 
 
 def cli_value(param: Param, args: argparse.Namespace) -> Any:

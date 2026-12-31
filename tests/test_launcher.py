@@ -9,7 +9,7 @@ SCRIPT = "\n".join(
         "def greet(name: str) -> str:",
         "    return f'hello {name}'",
         "",
-        "def needs_complex(data: complex) -> None:",
+        "def needs_slice(data: slice) -> None:",
         "    pass",
         "",
         "def _private(x: int) -> int:",
@@ -35,7 +35,7 @@ def test_runs_functions_from_an_unchanged_script(tmp_path, capsys):
     assert main([str(script), "greet", "Tejo"]) is None
     captured = capsys.readouterr()
     assert "hello Tejo" in captured.out
-    assert "skipping needs_complex()" in captured.err
+    assert "skipping needs_slice()" in captured.err
     assert "_private" not in captured.err
 
 

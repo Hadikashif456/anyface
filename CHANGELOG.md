@@ -4,6 +4,31 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Added
+- `Fraction`, `complex`, `timezone`, `ZoneInfo`, `bytearray` and the four address and network types from `ipaddress` work as parameters.
+- `deque`, `OrderedDict`, `defaultdict` and `Counter` work as parameters, and the function gets the type it asked for.
+- The web form shows a list of dataclasses, Pydantic models or named tuples as a table with a CSV download, like a list of dicts.
+- Download links in the web form say the size of the file.
+- Web addresses in text results and table cells of the web form are links that open in a new tab.
+- Web form checkbox lists with five or more choices have All and None buttons.
+- Web result tables have a Copy button that copies the displayed rows as tab-separated values for spreadsheets.
+- Download all web table rows as an Excel-compatible CSV, including rows beyond the preview.
+- `--completion fish` prints a completion script for the fish shell.
+- The web form has a Clear form link that brings back the default values.
+- The web form plays returned audio and video files, and its downloads answer `Range` requests, so the player can jump ahead.
+- Files can be dropped on the web form. The field that will take them is highlighted, and a file dropped anywhere else no longer replaces the page.
+- Result pages print with a white background, dark text and multi-page tables with repeated column headings.
+- `docs/cli.md` lists the exit codes of the command line.
+
+### Fixed
+- Empty ZIP archives returned as bytes download as `result.zip` instead of `result.bin`.
+- Returned MP3, OGG, FLAC and MP4 bytes download as `result.mp3`, `result.ogg`, `result.flac` and `result.mp4` instead of `result.bin`.
+- Returned SVG, BMP and gzip bytes download as `result.svg`, `result.bmp` and `result.gz` instead of `result.bin`, and the web form shows the SVG and BMP as pictures.
+- Returned M4A, HEIC and AVIF bytes download as `result.m4a`, `result.heic` and `result.avif` instead of `result.bin`, and the web form shows the AVIF as a picture and plays the M4A.
+- A returned `io.BytesIO` is offered as a file like returned `bytes`, and a returned `io.StringIO` is shown as text like a returned `str`, in every interface.
+- A value that starts with a minus and a digit, such as `-3/4` or `-1+2j`, is no longer read as an option on the command line.
+- Errors for a wrong value on the command line name the option as it is typed, such as `--size-width`, instead of the Python parameter.
+
 ## [1.0.2] - 2026-12-28
 
 These problems came up in live use on Windows, in new programs written for the purpose, and in thousands of randomly generated functions.
