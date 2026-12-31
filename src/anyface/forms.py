@@ -176,7 +176,8 @@ def focus_target(spec: FunctionSpec, errors: dict[str, str]) -> str | None:
 
 
 def render_inputs(spec: FunctionSpec, state: FormState) -> str:
-    state = replace(state, focus=focus_target(spec, state.errors))
+    focus = None if state.submitted and not state.errors else focus_target(spec, state.errors)
+    state = replace(state, focus=focus)
     return "".join(render_input(param, param.name, state) for param in spec.params)
 
 
