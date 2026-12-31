@@ -12,6 +12,7 @@ The form uses only the standard library, so it works with a plain `pip install a
 Every parameter becomes a field, labelled with its name and help text:
 
 - `Path` becomes a file upload, and `list[Path]` a multi-file upload.
+- A file can also be dropped on the page. A form with one file field takes it anywhere, and with more than one it goes to the field it is dropped on. The field that will take it is highlighted.
 - `Literal` and `Enum` become a dropdown, and a list of them becomes one checkbox per choice.
 - `date`, `time` and `datetime` become date and time pickers.
 - Lists take one item per line, and `dict[str, X]` one `key=value` per line. Text in a list keeps the spaces around it, empty lines are left out, and spaces around a key or a value are ignored. Lists of models take JSON.

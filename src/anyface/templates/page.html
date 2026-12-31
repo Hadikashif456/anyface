@@ -53,6 +53,24 @@ $head
     margin-bottom: 20px;
   }
   .field { margin-bottom: 18px; min-width: 0; }
+  .field.drag-over {
+    position: relative;
+    outline: 2px dashed var(--accent);
+    outline-offset: 4px;
+    border-radius: 6px;
+  }
+  .field.drag-over::after {
+    content: "Drop file here";
+    position: absolute;
+    top: 0;
+    right: 0;
+    padding: 0 6px;
+    background: var(--card);
+    color: var(--accent);
+    font-size: 13px;
+    font-weight: 600;
+    pointer-events: none;
+  }
   fieldset.model { border: 1px solid var(--line); border-radius: 8px; padding: 8px 16px 0; }
   fieldset.model legend { font-weight: 600; padding: 0 6px; }
   label, .field-label { display: block; font-weight: 600; margin-bottom: 4px; }

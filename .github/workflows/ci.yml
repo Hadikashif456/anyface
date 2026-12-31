@@ -87,9 +87,7 @@ jobs:
         with:
           python-version: "3.13"
       - run: pip install -e . pytest
-      - run: >-
-          pytest -q tests/test_spec.py tests/test_types.py tests/test_execution.py tests/test_launcher.py
-          tests/test_web_server.py tests/test_completion.py tests/test_examples.py
+      - run: pytest -q
 
   package:
     runs-on: ubuntu-latest

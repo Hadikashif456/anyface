@@ -57,6 +57,8 @@ def test_serve_web_returns_at_once_and_stop_frees_the_port(capsys):
 
 
 def test_serve_api_and_web_and_api_together():
+    pytest.importorskip("fastapi")
+    pytest.importorskip("uvicorn")
     app = make_app()
     with app.serve(api=True, port=0) as server:
         assert json.loads(get(server.url + "/health")) == {"status": "ok"}
