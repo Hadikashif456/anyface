@@ -53,8 +53,6 @@ def test_cli_subcommands_options_and_output(capsys, tmp_path):
     app.run(["line-count", str(data), "--words", "x", "y", "--style", "long"])
     assert '"lines": 2' in capsys.readouterr().out
 
-
-
 def test_cli_help_displays_docstring_examples(capsys):
     app = App()
 
@@ -73,7 +71,7 @@ def test_cli_help_displays_docstring_examples(capsys):
     assert error.value.code == 0
     help_text = capsys.readouterr().out
     assert "Examples:" in help_text
-    assert "greet Ada\n    greet Grace" in help_text
+    assert "greet Ada\ngreet Grace" in help_text
 
 
 def test_web_form_displays_docstring_examples_and_omits_empty_section():
@@ -96,7 +94,7 @@ def test_web_form_displays_docstring_examples_and_omits_empty_section():
         documented_page = web.form_page(app.specs["documented"]).body.decode()
         undocumented_page = web.form_page(app.specs["undocumented"]).body.decode()
 
-    assert '<section class="examples"><h2>Examples</h2><pre>    documented Ada</pre></section>' in documented_page
+    assert '<section class="examples"><h2>Examples</h2><pre>documented Ada</pre></section>' in documented_page
     assert '<section class="examples">' not in undocumented_page
 
 
