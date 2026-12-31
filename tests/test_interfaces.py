@@ -1008,6 +1008,42 @@ def test_web_result_commands_follow_the_mode(monkeypatch):
         assert "Run it again" not in plain
 
 
+def test_web_form_downloads_dict_files_using_safe_keys(tmp_path):
+    source = tmp_path / "original.txt"
+    source.write_bytes(b"hello")
+    app = App()
+
+    @app
+    def export() -> dict:
+        return {"../icon.png": b"pixels", "count": 3, "folder/notes.txt": source}
+
+    with closing(WebApp(list(app.specs.values()), "Tools")) as web:
+        page = web.handle_post("/run/export", "application/x-www-form-urlencoded", b"").body.decode()
+        links = re.findall(r'href="(/download/[^"]+)" download="([^"]+)"', page)
+        assert [name for _, name in links] == ["icon.png", "notes.txt"]
+        assert '<img src="/download/' in page and '"count": 3' in unescape(page)
+        for (url, name), content in zip(links, [b"pixels", b"hello"], strict=True):
+            response = web.handle_get(url)
+            assert response.headers[0][1].endswith("''" + name)
+            assert response.file.read_bytes() == content
+
+
+def test_dict_files_without_an_ending_get_the_one_that_fits(tmp_path):
+    source = tmp_path / "original.txt"
+    source.write_bytes(b"hello")
+    app = App()
+
+    @app
+    def export() -> dict:
+        return {"chart": b"\x89PNG\r\n\x1a\npixels", "notes": source, "README": b"plain"}
+
+    with closing(WebApp(list(app.specs.values()), "Tools")) as web:
+        page = web.handle_post("/run/export", "application/x-www-form-urlencoded", b"").body.decode()
+        names = re.findall(r'href="/download/[^"]+" download="([^"]+)"', page)
+        assert names == ["chart.png", "notes.txt", "README"]
+        assert page.count('<img src="/download/') == 1
+
+
 def test_web_form_offers_returned_bytes_and_each_returned_file_as_downloads(tmp_path):
     png = b"\x89PNG\r\n\x1a\n" + b"pixels"
     first, second = tmp_path / "one.txt", tmp_path / "two.csv"
