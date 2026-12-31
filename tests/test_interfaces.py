@@ -11,7 +11,7 @@ from typing import Annotated, Literal
 
 import pytest
 
-from anyface import App
+from anyface import App, Limits
 from anyface.results import file_block, text_block
 from anyface.web import WebApp
 
@@ -840,6 +840,28 @@ def test_cli_parses_dates_and_utc_timestamps(schedule_app, capsys):
     with pytest.raises(SystemExit):
         schedule_app.run(["2026-12-08", "--starts-at", "2026-12-08T25:00"])
     assert "--starts-at:" in capsys.readouterr().err
+
+
+def test_web_date_controls_have_hidden_local_today_buttons_and_date_limits():
+    app = App()
+
+    @app
+    def schedule(
+        day: Annotated[date, Limits(ge=date(2026, 1, 1), le=date(2027, 12, 31))],
+        starts_at: datetime,
+    ) -> str:
+        return "scheduled"
+
+    with closing(WebApp(list(app.specs.values()), "Schedule")) as web:
+        form = web.handle_get("/run/schedule").body.decode()
+
+    assert 'type="date" id="day" name="day"' in form
+    assert 'min="2026-01-01" max="2027-12-31"' in form
+    assert 'type="button" class="today-button" data-fill-today' in form
+    assert 'aria-label="Set Day to today\'s date" hidden>Today</button>' in form
+    assert 'type="datetime-local" step="any" id="starts_at" name="starts_at"' in form
+    assert 'aria-label="Set Starts at to the current date and time" hidden>Now</button>' in form
+    assert 'type="submit" class="today-button"' not in form
 
 
 def test_web_date_controls_parse_values_and_keep_timezone_default(schedule_app):

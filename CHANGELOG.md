@@ -5,6 +5,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ## [Unreleased]
 
 ### Added
+- Date and date-time fields in the web form have buttons to fill in the local date or current date and time.
 - The web form shows the size of a returned picture in pixels.
 - Error messages in the web form have a Copy button.
 - Google- and NumPy-style docstring examples appear in CLI help and web forms.
