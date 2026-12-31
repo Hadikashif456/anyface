@@ -53,6 +53,7 @@ def test_cli_subcommands_options_and_output(capsys, tmp_path):
     app.run(["line-count", str(data), "--words", "x", "y", "--style", "long"])
     assert '"lines": 2' in capsys.readouterr().out
 
+
 def test_cli_help_displays_docstring_examples(capsys):
     app = App()
 
