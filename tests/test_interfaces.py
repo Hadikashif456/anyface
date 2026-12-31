@@ -1,15 +1,19 @@
 import asyncio
+import csv
+import io
 import re
 from contextlib import closing
 from datetime import date, datetime, timedelta, timezone
 from enum import Enum
-from html import unescape
+from html import escape, unescape
 from pathlib import Path
 from typing import Annotated, Literal
 
 import pytest
 
 from anyface import App
+from anyface.forms import title_case
+from anyface.results import text_block
 from anyface.web import WebApp
 
 
@@ -62,6 +66,31 @@ def test_cli_parameter_named_command_does_not_clash_with_subcommands(capsys):
     assert capsys.readouterr().out == "ran ls\n"
 
 
+def test_cli_errors_name_options_as_typed(capsys):
+    from dataclasses import dataclass
+
+    @dataclass
+    class Size:
+        max_width: int
+
+    @dataclass
+    class Box:
+        size: Size
+
+    app = App()
+
+    @app
+    def greet(name: str, count: int, box: Box, mood: Literal["happy", "sad"] = "happy") -> str:
+        return f"{name} {count} {box.size.max_width} {mood}"
+
+    with pytest.raises(SystemExit):
+        app.run(["Bo", "many", "--box-size-max-width", "wide", "--mood", "angry"], prog="tools.py")
+    err = capsys.readouterr().err
+    assert "count: 'many' is not a whole number" in err
+    assert "--box-size-max-width: 'wide' is not a whole number" in err
+    assert "--mood: 'angry' is not one of: happy, sad" in err
+
+
 def test_results_are_shown_as_json_whatever_their_shape():
     import json
     from dataclasses import dataclass
@@ -108,13 +137,120 @@ def test_web_form_shows_rows_of_dicts_and_dataframes_as_tables():
         assert "<details><summary>JSON</summary>" in page and "<b>" not in page
 
         long = web.handle_post("/run/customers", "application/x-www-form-urlencoded", b"count=501").body.decode()
-        assert long.count("<tr>") == 501 and "Showing the first 500 of 501 rows; 1 more are in the JSON." in long
+        assert (
+            long.count("<tr>") == 501
+            and "Showing the first 500 of 501 rows; 1 more are in the CSV and the JSON." in long
+        )
 
         frame = web.handle_post("/run/customers", "application/x-www-form-urlencoded", b"frame=on").body.decode()
         assert '<td>Pune</td><td class="number">3</td>' in frame
 
         # Rows with different keys stay plain JSON.
         assert "<table>" not in web.handle_post("/run/ragged", "application/x-www-form-urlencoded", b"").body.decode()
+
+
+def test_web_csv_includes_all_rows_and_protects_spreadsheet_text():
+    app = App()
+
+    @app
+    def report() -> list[dict]:
+        first = {"=name": 'Café, "سلام"\nnext', "value": None}
+        rest = [{"value": -3, "=name": text} for text in ("=1", " +1", "-1", "@name")]
+        return [first, *rest, *[{"value": i, "=name": "last"} for i in range(496)]]
+
+    with closing(WebApp(list(app.specs.values()), "Tools")) as web:
+        page = web.handle_post("/run/report", "application/x-www-form-urlencoded", b"").body.decode()
+        url = re.search(r'href="(/download/[^"]+)" download="result.csv">Download CSV', page)[1]
+        response = web.handle_get(url)
+        assert "result.csv" in response.headers[0][1]
+        data = response.file.read_bytes()
+        assert data.startswith(b"\xef\xbb\xbf")
+        rows = list(csv.reader(io.StringIO(data.decode("utf-8-sig"), newline="")))
+        assert len(rows) == 502
+        assert rows[0] == ["'=name", "value"]
+        assert rows[1] == ['Café, "سلام"\nnext', ""]
+        assert rows[2:6] == [["'" + text, "-3"] for text in ("=1", " +1", "-1", "@name")]
+        assert rows[-1] == ["last", "495"]
+
+
+def test_web_table_copy_uses_displayed_rows_as_spreadsheet_tsv():
+    app = App()
+
+    @app
+    def report() -> list[dict]:
+        first = {"=name": 'a\tb\n"c" </pre><b>', "value": None}
+        formulas = [{"value": -3, "=name": text} for text in ("=1", " +1", "-1", "@name")]
+        rest = [{"value": i, "=name": f"row-\r{i}"} for i in range(496)]
+        return [first, *formulas, *rest]
+
+    with closing(WebApp(list(app.specs.values()), "Tools")) as web:
+        page = web.handle_post("/run/report", "application/x-www-form-urlencoded", b"").body.decode()
+        assert "<b>" not in page
+        match = re.search(r'<pre hidden>(.*?)</pre><button type="button" class="copy" hidden>Copy</button>', page, re.S)
+        assert match
+        rows = list(csv.reader(io.StringIO(unescape(match[1]), newline=""), delimiter="\t"))
+        assert rows[0] == ["'=name", "value"]
+        assert rows[1] == ['a\tb\n"c" </pre><b>', ""]
+        assert rows[2:6] == [["'" + text, "-3"] for text in ("=1", " +1", "-1", "@name")]
+        assert rows[6:] == [[f"row-\r{i}", str(i)] for i in range(495)]
+        assert r"row-\r495" in page.split("<summary>JSON</summary>")[1]
+
+
+def web_address_link(address: str) -> str:
+    return f'<a href="{address}" target="_blank" rel="noopener noreferrer">{address}</a>'
+
+
+def test_web_addresses_in_text_and_table_cells_are_links_and_copy_stays_plain():
+    app = App()
+    hostile = """See https://example.com/a"onclick="x<b>&c='d' or javascript:alert(1)."""
+
+    @app
+    def note() -> str:
+        return hostile
+
+    @app
+    def links() -> list[dict]:
+        return [{"site": hostile, "other": "javascript:alert(1)"}]
+
+    with closing(WebApp(list(app.specs.values()), "Tools")) as web:
+        page = web.handle_post("/run/note", "application/x-www-form-urlencoded", b"").body.decode()
+        shown = re.search(r'<div class="output"><pre>(.*?)</pre>', page, re.S)[1]
+        assert shown.startswith(f"See {web_address_link('https://example.com/a')}&quot;onclick=")
+        assert shown.count("<a ") == 1 and "<b>" not in shown
+        assert unescape(re.sub(r"</?a\b[^>]*>", "", shown)) == hostile
+
+        page = web.handle_post("/run/links", "application/x-www-form-urlencoded", b"").body.decode()
+        table, json_part = page.split("<summary>JSON</summary>")
+        assert f"<td>{shown}</td><td>javascript:alert(1)</td>" in table
+        copied = re.search(r"<pre hidden>(.*?)</pre>", table, re.S)[1]
+        assert "<a " not in copied and hostile in next(
+            row[0] for row in list(csv.reader(io.StringIO(unescape(copied), newline=""), delimiter="\t"))[1:]
+        )
+        assert web_address_link("https://example.com/a") in json_part
+
+
+@pytest.mark.parametrize(
+    ("text", "address", "after"),
+    [
+        ("http://example.com.", "http://example.com", "."),
+        ("(see https://example.com/a).", "https://example.com/a", ")."),
+        ("https://example.com/Set_(math)", "https://example.com/Set_(math)", ""),
+        ("(https://example.com/Set_(math))", "https://example.com/Set_(math)", ")"),
+        ("[https://example.com/a], next", "https://example.com/a", "], next"),
+        ("http://[::1]:8000/", "http://[::1]:8000/", ""),
+        ("HTTPS://example.com/?a=1&b=2!", "HTTPS://example.com/?a=1&b=2", "!"),
+    ],
+)
+def test_a_web_address_ends_before_the_punctuation_around_it(text: str, address: str, after: str):
+    shown = text_block(text)
+    assert f"{web_address_link(escape(address))}{escape(after)}</pre>" in shown
+
+
+@pytest.mark.parametrize(
+    "text", ["javascript:alert(1)", "ftp://example.com", "https://", "https://...", "nothttps://a.b"]
+)
+def test_other_text_is_not_a_link(text: str):
+    assert "<a " not in text_block(text)
 
 
 def test_cli_rejects_bad_values():
@@ -138,6 +274,40 @@ def test_web_form_runs_function_and_shows_errors():
 
         spaced = web.handle_post("/run/shout", "application/x-www-form-urlencoded", b"text=+a++b+&case=lower")
         assert "<pre> a  b </pre>" in spaced.body.decode()
+
+        assert 'href="/run/shout">Clear form</a>' in result.body.decode()
+        cleared = web.handle_get("/run/shout").body.decode()
+        assert 'name="text"' in cleared
+        assert 'value="hey"' not in cleared
+
+        assert 'href="/run/shout">Clear form</a>' in missing.body.decode()
+        cleared = web.handle_get("/run/shout").body.decode()
+        assert 'value="hey"' not in cleared
+
+        assert 'value="1"' in cleared
+        assert "<option selected>upper</option>" in cleared
+        assert " checked>" not in cleared
+
+
+def test_web_checklist_actions_require_five_choices():
+    app = App()
+
+    @app
+    def submit(
+        five_choices: list[Literal["a", "b", "c", "d", "e"]],
+        four_choices: list[Literal["a", "b", "c", "d"]],
+    ) -> None:
+        pass
+
+    with closing(WebApp(list(app.specs.values()), "Test")) as web:
+        page = web.handle_get("/run/submit").body.decode()
+
+    assert '<div class="checklist-actions" hidden>' in page
+    assert '<button type="button" data-checklist="all" aria-label="Select all Five choices">All</button>' in page
+    assert '<button type="button" data-checklist="none" aria-label="Select none Five choices">None</button>' in page
+    assert 'aria-label="Select all Four choices"' not in page
+    assert 'aria-label="Select none Four choices"' not in page
+    assert page.count('<button type="button" data-checklist=') == 2
 
 
 def test_web_form_links_description_and_error_to_controls():
@@ -211,6 +381,8 @@ def test_web_health_endpoint_returns_ok_with_and_without_token():
 
 
 def test_rest_health_endpoint_returns_ok():
+    pytest.importorskip("fastapi")
+    pytest.importorskip("httpx")
     from fastapi.testclient import TestClient
 
     from anyface.rest import create_api
@@ -229,6 +401,8 @@ def test_rest_health_endpoint_returns_ok():
 
 
 def test_rest_cors_allows_only_the_named_origins():
+    pytest.importorskip("fastapi")
+    pytest.importorskip("httpx")
     from fastapi.testclient import TestClient
 
     from anyface.rest import create_api
@@ -256,6 +430,8 @@ def test_rest_cors_allows_only_the_named_origins():
 
 
 def test_rest_api_refuses_posts_from_other_websites():
+    pytest.importorskip("fastapi")
+    pytest.importorskip("httpx")
     from fastapi.testclient import TestClient
 
     from anyface.rest import create_api
@@ -297,6 +473,8 @@ def test_an_error_without_a_readable_message_still_ends_the_run():
 
 
 def test_text_that_is_not_valid_unicode_still_reaches_every_caller():
+    pytest.importorskip("fastapi")
+    pytest.importorskip("httpx")
     from fastapi.testclient import TestClient
 
     from anyface.combined import create_combined_app
@@ -345,6 +523,8 @@ def test_items_before_an_error_that_cannot_be_shown_do_not_hide_the_error():
 
 
 def test_max_upload_mb_limits_the_web_form_and_names_the_limit():
+    pytest.importorskip("fastapi")
+    pytest.importorskip("httpx")
     from fastapi.testclient import TestClient
 
     from anyface.app import parse_server_options
@@ -434,6 +614,8 @@ def test_web_form_with_a_token_asks_to_log_in():
 
 
 def test_root_path_prefixes_every_link_and_redirect(capsys):
+    pytest.importorskip("fastapi")
+    pytest.importorskip("httpx")
     from fastapi.testclient import TestClient
 
     from anyface.combined import create_combined_app
@@ -454,6 +636,7 @@ def test_root_path_prefixes_every_link_and_redirect(capsys):
         # A proxy that passes the prefix on reaches the same pages as one that strips it.
         form = web.handle_get("/tools/run/shout").body.decode()
         assert 'action="/tools/run/shout"' in form and 'href="/tools/">' in form
+        assert 'href="/tools/run/shout">Clear form</a>' in form
         assert 'href="/tools/">' in web.handle_get("/missing").body.decode()
 
         client = TestClient(
@@ -473,6 +656,8 @@ def test_root_path_prefixes_every_link_and_redirect(capsys):
 
 
 def test_rest_api_with_a_token_needs_a_bearer_header():
+    pytest.importorskip("fastapi")
+    pytest.importorskip("httpx")
     from fastapi.testclient import TestClient
 
     from anyface.rest import create_api
@@ -498,6 +683,8 @@ def test_short_or_missing_tokens_are_refused(monkeypatch):
 
 
 def test_rest_api_validates_and_runs():
+    pytest.importorskip("fastapi")
+    pytest.importorskip("httpx")
     from fastapi.testclient import TestClient
 
     from anyface.rest import create_api
@@ -513,6 +700,8 @@ def test_rest_api_validates_and_runs():
 
 
 def test_web_and_api_share_one_port():
+    pytest.importorskip("fastapi")
+    pytest.importorskip("httpx")
     from fastapi.testclient import TestClient
 
     from anyface.combined import create_combined_app
@@ -542,6 +731,7 @@ def test_web_and_api_share_one_port():
 
 
 def test_mcp_server_lists_and_calls_tools():
+    pytest.importorskip("mcp")
     from anyface.mcp_server import create_mcp
 
     server = create_mcp(list(make_app().specs.values()), "Tools")
@@ -580,7 +770,7 @@ def test_cli_parses_dates_and_utc_timestamps(schedule_app, capsys):
     assert '"starts_at": "2026-12-08T09:00:00+00:00"' in capsys.readouterr().out
     with pytest.raises(SystemExit):
         schedule_app.run(["2026-12-08", "--starts-at", "2026-12-08T25:00"])
-    assert "starts_at:" in capsys.readouterr().err
+    assert "--starts-at:" in capsys.readouterr().err
 
 
 def test_web_date_controls_parse_values_and_keep_timezone_default(schedule_app):
@@ -605,6 +795,8 @@ def test_web_date_controls_parse_values_and_keep_timezone_default(schedule_app):
 
 
 def test_rest_date_schema_and_validation(schedule_app):
+    pytest.importorskip("fastapi")
+    pytest.importorskip("httpx")
     from fastapi.testclient import TestClient
 
     from anyface.rest import create_api
@@ -636,6 +828,7 @@ def test_rest_date_schema_and_validation(schedule_app):
 
 
 def test_mcp_date_schema_and_validation(schedule_app):
+    pytest.importorskip("mcp")
     try:
         from mcp.server.mcpserver.exceptions import ToolError
     except ImportError:
@@ -686,9 +879,12 @@ def test_web_text_result_has_a_copy_button_and_the_page_script_is_the_only_one_a
         digest = base64.b64encode(hashlib.sha256(script.encode("utf-8")).digest()).decode("ascii")
         assert f"script-src 'sha256-{digest}';" in csp
         assert "script-src 'unsafe-inline'" not in csp
+        assert "media-src 'self';" in csp
 
 
 def test_web_result_shows_matching_cli_and_curl_commands(capsys, monkeypatch):
+    pytest.importorskip("fastapi")
+    pytest.importorskip("httpx")
     monkeypatch.setattr("anyface.web.uses_powershell", lambda: False)
     import json
     import shlex
@@ -755,9 +951,29 @@ def test_web_form_offers_returned_bytes_and_each_returned_file_as_downloads(tmp_
     def picture() -> bytes:
         return png
 
+    song, clip = tmp_path / "song.mp3", tmp_path / "clip.mp4"
+    song.write_bytes(b"audio")
+    clip.write_bytes(b"video")
+
     @app
     def split() -> list:
         return [first, second, "not a file"]
+
+    @app
+    def media() -> list:
+        return [song, clip]
+
+    @app
+    def report() -> io.BytesIO:
+        buffer = io.BytesIO(b"%PDF-1.4 contents")
+        buffer.seek(5)
+        return buffer
+
+    @app
+    def note() -> io.StringIO:
+        buffer = io.StringIO("hello\nworld")
+        buffer.seek(5)
+        return buffer
 
     with closing(WebApp(list(app.specs.values()), "Tools")) as web:
         page = web.handle_post("/run/picture", "application/x-www-form-urlencoded", b"").body.decode()
@@ -771,8 +987,24 @@ def test_web_form_offers_returned_bytes_and_each_returned_file_as_downloads(tmp_
         assert [web.handle_get(link).file.read_bytes() for link, _ in links] == [b"1", b"2"]
         assert "<pre>not a file</pre>" in page and "<img" not in page
 
+        page = web.handle_post("/run/media", "application/x-www-form-urlencoded", b"").body.decode()
+        assert '<audio controls src="/download/' in page and 'download="song.mp3"' in page
+        assert '<video controls src="/download/' in page and 'download="clip.mp4"' in page
+        assert page.index("<audio") < page.index('download="song.mp3"')
+        assert page.index("<video") < page.index('download="clip.mp4"')
+
+        page = web.handle_post("/run/report", "application/x-www-form-urlencoded", b"").body.decode()
+        assert 'download="result.pdf"' in page
+        download = web.handle_get(re.search(r'href="(/download/[^\"]+)"', page)[1])
+        assert download.file.read_bytes() == b"%PDF-1.4 contents"
+
+        page = web.handle_post("/run/note", "application/x-www-form-urlencoded", b"").body.decode()
+        assert "<pre>hello\nworld</pre>" in page
+
 
 def test_returned_bytes_are_raw_on_the_cli_and_base64_in_the_api(capsysbinary):
+    pytest.importorskip("fastapi")
+    pytest.importorskip("httpx")
     import base64
 
     from fastapi.testclient import TestClient
@@ -790,6 +1022,41 @@ def test_returned_bytes_are_raw_on_the_cli_and_base64_in_the_api(capsysbinary):
 
     client = TestClient(create_api(list(app.specs.values()), "Tools"), base_url="http://localhost")
     assert base64.b64decode(client.post("/blob", json={}).json()["result"]) == b"\x00\xffdata"
+
+
+def test_returned_buffers_are_raw_on_the_cli_and_plain_in_the_api(capsysbinary):
+    pytest.importorskip("fastapi")
+    pytest.importorskip("httpx")
+    import base64
+
+    from fastapi.testclient import TestClient
+
+    from anyface.rest import create_api
+
+    app = App()
+
+    @app
+    def report() -> io.BytesIO:
+        buffer = io.BytesIO(b"%PDF-1.4 contents")
+        buffer.seek(5)
+        return buffer
+
+    @app
+    def note() -> io.StringIO:
+        buffer = io.StringIO("hello\nworld")
+        buffer.seek(5)
+        return buffer
+
+    app.run(["report"])
+    assert capsysbinary.readouterr().out == b"%PDF-1.4 contents"
+    app.run(["note"])
+    assert capsysbinary.readouterr().out == b"hello\nworld\n"
+
+    client = TestClient(create_api(list(app.specs.values()), "Tools"), base_url="http://localhost")
+    assert base64.b64decode(client.post("/report", json={}).json()["result"]) == b"%PDF-1.4 contents"
+    response = client.post("/report", headers={"Accept": "application/octet-stream"})
+    assert response.content == b"%PDF-1.4 contents" and "result.pdf" in response.headers["content-disposition"]
+    assert client.post("/note", json={}).json() == {"result": "hello\nworld"}
 
 
 def progress_app(release=None) -> App:
@@ -865,6 +1132,9 @@ def test_mcp_tools_send_progress_notifications():
 
 
 def test_dataclass_and_pydantic_parameters_work_in_every_interface(capsys):
+    pytest.importorskip("fastapi")
+    pytest.importorskip("httpx")
+    pytest.importorskip("mcp")
     from dataclasses import dataclass
 
     from fastapi.testclient import TestClient
@@ -901,7 +1171,7 @@ def test_dataclass_and_pydantic_parameters_work_in_every_interface(capsys):
     assert capsys.readouterr().out == "800x600 sharpen=True 2026-01-02 +7\n"
     with pytest.raises(SystemExit):
         app.run(["--size-width", "8", "--window-start", "2026-01-02", "--window-days", "0"])
-    assert "window.days: Value error, needs at least one day" in capsys.readouterr().err
+    assert "--window-days: Value error, needs at least one day" in capsys.readouterr().err
 
     specs = list(app.specs.values())
     with closing(WebApp(specs, "Tools", command=["python", "app.py"])) as web:
@@ -926,6 +1196,8 @@ def test_dataclass_and_pydantic_parameters_work_in_every_interface(capsys):
 
 
 def test_set_and_tuple_parameters_arrive_as_their_own_type(capsys):
+    pytest.importorskip("fastapi")
+    pytest.importorskip("httpx")
     from fastapi.testclient import TestClient
 
     from anyface.rest import create_api
@@ -1006,6 +1278,9 @@ def test_web_result_hides_commands_for_uploaded_files():
 
 
 def test_lists_of_choices_and_dates_in_every_interface(capsys):
+    pytest.importorskip("fastapi")
+    pytest.importorskip("httpx")
+    pytest.importorskip("mcp")
     from fastapi.testclient import TestClient
 
     from anyface.mcp_server import create_mcp
@@ -1078,6 +1353,9 @@ def test_lists_of_choices_and_dates_in_every_interface(capsys):
 
 
 def test_dict_parameters_in_every_interface(capsys):
+    pytest.importorskip("fastapi")
+    pytest.importorskip("httpx")
+    pytest.importorskip("mcp")
     from fastapi.testclient import TestClient
 
     from anyface.mcp_server import create_mcp
@@ -1094,10 +1372,10 @@ def test_dict_parameters_in_every_interface(capsys):
     capsys.readouterr()
     with pytest.raises(SystemExit):
         app.run(["--counts", "apples=many"])
-    assert "counts[apples]: 'many' is not a whole number" in capsys.readouterr().err
+    assert "--counts[apples]: 'many' is not a whole number" in capsys.readouterr().err
     with pytest.raises(SystemExit):
         app.run(["--counts", "apples"])
-    assert "counts: expected key=value, got 'apples'" in capsys.readouterr().err
+    assert "--counts: expected key=value, got 'apples'" in capsys.readouterr().err
 
     with closing(WebApp(list(app.specs.values()), "Stock", command=["python", "app.py"])) as web:
         form = web.handle_get("/").body.decode()
@@ -1179,6 +1457,8 @@ def test_web_form_shows_all_generator_items_and_partial_output_on_error():
 
 
 def test_rest_api_streams_generator_items_as_ndjson():
+    pytest.importorskip("fastapi")
+    pytest.importorskip("httpx")
     import json
 
     from fastapi.testclient import TestClient
@@ -1237,3 +1517,16 @@ def test_mcp_streams_generator_items_as_progress_and_returns_the_list():
 
     assert "item 2" in str(asyncio.run(call()))
     assert updates == [(1, None, "item 1"), (2, None, "item 2")]
+
+
+@pytest.mark.parametrize(
+    ("name", "label"),
+    [
+        ("max_width", "Max width"),
+        ("maxWidth", "Max width"),
+        ("userID", "User ID"),
+        ("maxWidth2", "Max width 2"),
+    ],
+)
+def test_title_case_splits_camel_case_names_into_words(name, label):
+    assert title_case(name) == label
