@@ -237,6 +237,15 @@ def render_checklist(param: Param, state: FormState, focused: bool) -> str:
             f'<label class="choice" for="{box_id}"><input type="checkbox" id="{box_id}" name="{name}" '
             f'value="{escape(label)}"{attributes}> {escape(label)}</label>'
         )
+    if len(boxes) >= 5:
+        boxes.insert(
+            0,
+            f'<div class="checklist-actions" hidden>'
+            f'<button type="button" data-checklist="all" aria-label="Select all" '
+            f'aria-labelledby="{name}-all {name}-label" id="{name}-all">All</button> '
+            f'<button type="button" data-checklist="none" aria-label="Select none" '
+            f'aria-labelledby="{name}-none {name}-label" id="{name}-none">None</button></div>',
+        )
     return "".join(boxes)
 
 
