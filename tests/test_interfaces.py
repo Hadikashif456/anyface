@@ -230,6 +230,27 @@ def test_web_form_runs_function_and_shows_errors():
         assert " checked>" not in cleared
 
 
+def test_web_checklist_actions_require_five_choices():
+    app = App()
+
+    @app
+    def submit(
+        five_choices: list[Literal["a", "b", "c", "d", "e"]],
+        four_choices: list[Literal["a", "b", "c", "d"]],
+    ) -> None:
+        pass
+
+    with closing(WebApp(list(app.specs.values()), "Test")) as web:
+        page = web.handle_get("/run/submit").body.decode()
+
+    assert '<div class="checklist-actions" hidden>' in page
+    assert '<button type="button" data-checklist="all" aria-label="Select all Five choices">All</button>' in page
+    assert '<button type="button" data-checklist="none" aria-label="Select none Five choices">None</button>' in page
+    assert 'aria-label="Select all Four choices"' not in page
+    assert 'aria-label="Select none Four choices"' not in page
+    assert page.count('<button type="button" data-checklist=') == 2
+
+
 def test_web_form_links_description_and_error_to_controls():
     app = App()
 
