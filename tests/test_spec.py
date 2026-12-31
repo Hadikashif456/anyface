@@ -159,6 +159,7 @@ def test_help_text_comes_from_google_and_numpy_docstrings():
     assert [param.help for param in spec.params] == ["Target width in pixels.", "Target height."]
     assert build_spec(numpy).params[0].help == "Target width."
 
+
 def test_examples_are_preserved_from_google_and_numpy_docstrings():
     def google(value: str):
         """Process a value.
