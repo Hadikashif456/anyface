@@ -35,6 +35,11 @@ def result_parts(result: Any, link: Linker) -> str:
         return file_block(result, link)
     if isinstance(result, (list, tuple)) and any(is_file_result(item) for item in result):
         return "".join(file_block(item, link) if is_file_result(item) else text_block(item) for item in result)
+    if isinstance(result, dict) and any(is_file_result(item) for item in result.values()):
+        return "".join(
+            file_block(item, link, key_text(key)) if is_file_result(item) else text_block({key: item})
+            for key, item in result.items()
+        )
     rows = table_rows(result)
     if rows is not None:
         contents = table_csv(rows)
@@ -45,12 +50,13 @@ def result_parts(result: Any, link: Linker) -> str:
     return text_block(result)
 
 
-def file_block(result: Path | bytes | io.BytesIO, link: Linker) -> str:
-    address, name = link(result, None)
+def file_block(result: Path | bytes | io.BytesIO, link: Linker, filename: str | None = None) -> str:
+    address, name = link(result, filename)
     href, shown = escape(address), escape(name)
     suffix = Path(name).suffix.lower()
     if suffix in IMAGE_SUFFIXES:
-        preview = f'<img src="{href}" alt="{shown}">'
+        dimensions = "" if suffix == ".svg" else '<p class="file-dimensions" hidden></p>'
+        preview = f'<img src="{href}" alt="{shown}">{dimensions}'
     elif suffix in AUDIO_SUFFIXES:
         preview = f'<audio controls src="{href}"></audio>'
     elif suffix in VIDEO_SUFFIXES:

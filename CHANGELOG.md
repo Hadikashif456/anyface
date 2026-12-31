@@ -5,12 +5,16 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ## [Unreleased]
 
 ### Added
+- Date and date-time fields in the web form have buttons to fill in the local date or current date and time.
+- The web form shows the size of a returned picture in pixels.
 - Error messages in the web form have a Copy button.
 - Google- and NumPy-style docstring examples appear in CLI help and web forms.
+- The web form warns when selected files together exceed the request size limit, before uploading them.
 - `Fraction`, `complex`, `timezone`, `ZoneInfo`, `bytearray` and the four address and network types from `ipaddress` work as parameters.
 - `deque`, `OrderedDict`, `defaultdict` and `Counter` work as parameters, and the function gets the type it asked for.
 - The web form shows a list of dataclasses, Pydantic models or named tuples as a table with a CSV download, like a list of dicts.
 - Download links in the web form say the size of the file.
+- The web form offers files in a returned dict as downloads named after their keys, alongside other values.
 - Web addresses in text results and table cells of the web form are links that open in a new tab.
 - Web form checkbox lists with five or more choices have All and None buttons.
 - Web result tables have a Copy button that copies the displayed rows as tab-separated values for spreadsheets.

@@ -11,8 +11,8 @@ from typing import Annotated, Literal
 
 import pytest
 
-from anyface import App
-from anyface.results import text_block
+from anyface import App, Limits
+from anyface.results import file_block, text_block
 from anyface.web import WebApp
 
 
@@ -133,6 +133,23 @@ def test_cli_errors_name_options_as_typed(capsys):
     assert "count: 'many' is not a whole number" in err
     assert "--box-size-max-width: 'wide' is not a whole number" in err
     assert "--mood: 'angry' is not one of: happy, sad" in err
+
+
+def test_image_preview_has_a_hidden_dimensions_placeholder():
+    def link(_result, _filename):
+        return "/download/result.png", "result.png"
+
+    html = file_block(b"image bytes", link)
+
+    assert '<img src="/download/result.png" alt="result.png">' in html
+    assert '<p class="file-dimensions" hidden></p>' in html
+
+
+def test_svg_preview_has_no_dimensions_because_it_scales():
+    html = file_block(b"<svg/>", lambda _result, _filename: ("/download/logo.svg", "logo.svg"))
+
+    assert '<img src="/download/logo.svg" alt="logo.svg">' in html
+    assert "file-dimensions" not in html
 
 
 def test_results_are_shown_as_json_whatever_their_shape():
@@ -602,6 +619,14 @@ def test_max_upload_mb_limits_the_web_form_and_names_the_limit():
         assert client.post("/api/shout", json={"text": "x" * (limit + 1)}).status_code == 413
 
 
+def test_web_form_shows_the_configured_upload_limit_to_the_browser():
+    with closing(WebApp(list(make_app().specs.values()), "Tools", max_body=1572864)) as web:
+        page = web.handle_get("/run/line_count").body.decode()
+        assert 'data-max-bytes="1572864"' in page
+        assert 'data-max-mb="1.5"' in page
+        assert 'class="field-error upload-warning" role="alert"' in page
+
+
 def test_web_form_accepts_file_uploads():
     web = WebApp(list(make_app().specs.values()), "Tools")
     boundary = "XyZ"
@@ -821,6 +846,28 @@ def test_cli_parses_dates_and_utc_timestamps(schedule_app, capsys):
     assert "--starts-at:" in capsys.readouterr().err
 
 
+def test_web_date_controls_have_hidden_local_today_buttons_and_date_limits():
+    app = App()
+
+    @app
+    def schedule(
+        day: Annotated[date, Limits(ge=date(2026, 1, 1), le=date(2027, 12, 31))],
+        starts_at: datetime,
+    ) -> str:
+        return "scheduled"
+
+    with closing(WebApp(list(app.specs.values()), "Schedule")) as web:
+        form = web.handle_get("/run/schedule").body.decode()
+
+    assert 'type="date" id="day" name="day"' in form
+    assert 'min="2026-01-01" max="2027-12-31"' in form
+    assert 'type="button" class="today-button" data-fill-today' in form
+    assert 'aria-label="Set Day to today\'s date" hidden>Today</button>' in form
+    assert 'type="datetime-local" step="any" id="starts_at" name="starts_at"' in form
+    assert 'aria-label="Set Starts at to the current date and time" hidden>Now</button>' in form
+    assert 'type="submit" class="today-button"' not in form
+
+
 def test_web_date_controls_parse_values_and_keep_timezone_default(schedule_app):
     path = "/run/schedule"
     content_type = "application/x-www-form-urlencoded"
@@ -985,6 +1032,42 @@ def test_web_result_commands_follow_the_mode(monkeypatch):
     with closing(WebApp(specs, "Tools")) as web:
         plain = web.handle_post("/run/shout", "application/x-www-form-urlencoded", form).body.decode()
         assert "Run it again" not in plain
+
+
+def test_web_form_downloads_dict_files_using_safe_keys(tmp_path):
+    source = tmp_path / "original.txt"
+    source.write_bytes(b"hello")
+    app = App()
+
+    @app
+    def export() -> dict:
+        return {"../icon.png": b"pixels", "count": 3, "folder/notes.txt": source}
+
+    with closing(WebApp(list(app.specs.values()), "Tools")) as web:
+        page = web.handle_post("/run/export", "application/x-www-form-urlencoded", b"").body.decode()
+        links = re.findall(r'href="(/download/[^"]+)" download="([^"]+)"', page)
+        assert [name for _, name in links] == ["icon.png", "notes.txt"]
+        assert '<img src="/download/' in page and '"count": 3' in unescape(page)
+        for (url, name), content in zip(links, [b"pixels", b"hello"], strict=True):
+            response = web.handle_get(url)
+            assert response.headers[0][1].endswith("''" + name)
+            assert response.file.read_bytes() == content
+
+
+def test_dict_files_without_an_ending_get_the_one_that_fits(tmp_path):
+    source = tmp_path / "original.txt"
+    source.write_bytes(b"hello")
+    app = App()
+
+    @app
+    def export() -> dict:
+        return {"chart": b"\x89PNG\r\n\x1a\npixels", "notes": source, "README": b"plain"}
+
+    with closing(WebApp(list(app.specs.values()), "Tools")) as web:
+        page = web.handle_post("/run/export", "application/x-www-form-urlencoded", b"").body.decode()
+        names = re.findall(r'href="/download/[^"]+" download="([^"]+)"', page)
+        assert names == ["chart.png", "notes.txt", "README"]
+        assert page.count('<img src="/download/') == 1
 
 
 def test_web_form_offers_returned_bytes_and_each_returned_file_as_downloads(tmp_path):
