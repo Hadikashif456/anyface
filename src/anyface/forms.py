@@ -187,11 +187,11 @@ def render_input(param: Param, name: str, state: FormState, label: str = "") -> 
         return render_field(replace(param, name=name), label, state)
 
     marker = ' <span class="required">*</span>' if param.required else ""
-    help_html = f'<p class="help">{escape(param.help)}</p>' if param.help else ""
+    help_html = f'<p class="help" dir="auto">{escape(param.help)}</p>' if param.help else ""
     inner = "".join(render_input(shown_field(item, param), f"{name}.{item.name}", state) for item in param.fields)
     error = state.errors.get(name)
-    error_html = f'<p class="field-error" role="alert">{escape(error)}</p>' if error else ""
-    legend = f"<legend>{escape(label)}{marker}</legend>"
+    error_html = f'<p class="field-error" dir="auto" role="alert">{escape(error)}</p>' if error else ""
+    legend = f'<legend dir="auto">{escape(label)}{marker}</legend>'
     return f'<fieldset class="field model">{legend}{help_html}{inner}{error_html}</fieldset>'
 
 
@@ -211,8 +211,8 @@ def render_field(param: Param, label: str, state: FormState) -> str:
     marker = ' <span class="required">*</span>' if param.required and param.kind != "bool" else ""
     hint = ", ".join(limit.summary() for limit in (param.limits, param.item and param.item.limits) if limit)
     help_text = " ".join(part for part in (param.help, f"({hint})" if hint else "") if part)
-    help_html = f'<p class="help" id="{name}-help">{escape(help_text)}</p>' if help_text else ""
-    error_html = f'<p class="field-error" id="{name}-error">{escape(error)}</p>' if error else ""
+    help_html = f'<p class="help" dir="auto" id="{name}-help">{escape(help_text)}</p>' if help_text else ""
+    error_html = f'<p class="field-error" dir="auto" id="{name}-error">{escape(error)}</p>' if error else ""
     described = [ident for ident, exists in ((f"{name}-help", help_text), (f"{name}-error", error)) if exists]
     extra = f' aria-describedby="{" ".join(described)}"' if described else ""
     extra += ' aria-invalid="true"' if error else ""
@@ -226,10 +226,17 @@ def render_field(param: Param, label: str, state: FormState) -> str:
     extra += " autofocus" if param.name == state.focus else ""
     if param.kind == "bool" and not param.optional:
         checked = param.name in state.fields if state.submitted else param.default is True
-        control = f'<input type="checkbox" id="{name}" name="{name}"{extra}{" checked" if checked else ""}>'
-        return f'<div class="field checkbox"><label for="{name}">{control} {label}</label>{help_html}{error_html}</div>'
+        checked_attr = " checked" if checked else ""
+        control = f'<input dir="auto" type="checkbox" id="{name}" name="{name}"{extra}{checked_attr}>'
+        return (
+            f'<div class="field checkbox"><label dir="auto" for="{name}">{control} {label}</label>'
+            f"{help_html}{error_html}</div>"
+        )
     control = render_control(param, current_text(param, state), extra)
-    return f'<div class="field"><label for="{name}">{label}{marker}</label>{help_html}{control}{error_html}</div>'
+    return (
+        f'<div class="field"><label dir="auto" for="{name}">{label}{marker}</label>'
+        f"{help_html}{control}{error_html}</div>"
+    )
 
 
 def render_checklist(param: Param, state: FormState, focused: bool, field_label: str) -> str:
@@ -245,7 +252,8 @@ def render_checklist(param: Param, state: FormState, focused: bool, field_label:
         box_id = escape(f"{param.name}-{label}")
         attributes = (" autofocus" if focused and index == 0 else "") + (" checked" if label in selected else "")
         boxes.append(
-            f'<label class="choice" for="{box_id}"><input type="checkbox" id="{box_id}" name="{name}" '
+            f'<label class="choice" dir="auto" for="{box_id}">'
+            f'<input dir="auto" type="checkbox" id="{box_id}" name="{name}" '
             f'value="{escape(label)}"{attributes}> {escape(label)}</label>'
         )
     if len(boxes) >= 5:
@@ -270,7 +278,7 @@ def render_control(param: Param, text: str, extra: str = "") -> str:
     if param.takes_files:
         multiple = " multiple" if param.kind == "list" else ""
         return (
-            f'<input type="file" {attributes}{multiple}{required}>'
+            f'<input dir="auto" type="file" {attributes}{multiple}{required}>'
             '<span class="field-error upload-warning" role="alert"></span>'
         )
     if param.kind in ("choice", "bool"):
@@ -279,21 +287,24 @@ def render_control(param: Param, text: str, extra: str = "") -> str:
         usual = json_hint(param) if takes_json(param) else LIST_HINT if param.kind == "list" else DICT_HINT
         hint = param.input.placeholder or usual
         css = ' class="code"' if takes_json(param) else ""
-        return f'<textarea {attributes} placeholder="{escape(hint)}"{css}{required}>{textarea_body(text)}</textarea>'
+        return (
+            f'<textarea dir="auto" {attributes} placeholder="{escape(hint)}"{css}{required}>'
+            f"{textarea_body(text)}</textarea>"
+        )
 
     limits = limit_attributes(param)
     value = f'value="{escape(text)}"{limits}{required}'
     placeholder = f' placeholder="{escape(param.input.placeholder)}"' if param.input.placeholder else ""
     if param.is_secret:
-        return f'<input type="password" {attributes}{placeholder} autocomplete="off"{limits}{required}>'
+        return f'<input dir="auto" type="password" {attributes}{placeholder} autocomplete="off"{limits}{required}>'
     if param.kind == "str" and param.input.multiline:
-        return f"<textarea {attributes}{placeholder}{limits}{required}>{textarea_body(text)}</textarea>"
+        return f'<textarea dir="auto" {attributes}{placeholder}{limits}{required}>{textarea_body(text)}</textarea>'
     if param.kind in ("int", "float"):
         step = "" if limits and " step=" in limits else ' step="1"' if param.kind == "int" else ' step="any"'
-        return f'<input type="number"{step} {attributes}{placeholder} {value}>'
+        return f'<input dir="auto" type="number"{step} {attributes}{placeholder} {value}>'
     if param.kind in INPUT_TYPES:
         step = "" if param.kind == "date" else ' step="any"'
-        control = f'<input type="{INPUT_TYPES[param.kind]}"{step} {attributes} {value}>'
+        control = f'<input dir="auto" type="{INPUT_TYPES[param.kind]}"{step} {attributes} {value}>'
         if param.kind not in ("date", "datetime"):
             return control
         label = escape(param.input.label or title_case(param.name))
@@ -305,11 +316,11 @@ def render_control(param: Param, text: str, extra: str = "") -> str:
         )
         return f'<div class="date-control">{control}{button}</div>'
     if param.custom is not None and param.custom.html_input == "textarea":
-        return f"<textarea {attributes}{placeholder}{required}>{textarea_body(text)}</textarea>"
+        return f'<textarea dir="auto" {attributes}{placeholder}{required}>{textarea_body(text)}</textarea>'
     kind = param.custom.html_input if param.custom is not None else "text"
     hint = TEXT_HINTS.get(param.kind) or (param.words().capitalize() if param.kind == "union" else "")
     placeholder = placeholder or (f' placeholder="{escape(hint)}"' if hint else "")
-    return f'<input type="{kind}" {attributes}{placeholder} {value}>'
+    return f'<input dir="auto" type="{kind}" {attributes}{placeholder} {value}>'
 
 
 def render_select(param: Param, text: str, attributes: str, required: str) -> str:
@@ -317,15 +328,15 @@ def render_select(param: Param, text: str, attributes: str, required: str) -> st
         choices = [("true", "Yes"), ("false", "No")]
     else:
         choices = [(label, label) for label in param.choice_labels]
-    blank = "" if param.required or param.default is not None else '<option value="">(none)</option>'
+    blank = "" if param.required or param.default is not None else '<option dir="auto" value="">(none)</option>'
     if param.required and not text:
-        blank = '<option value="" disabled selected>Choose one</option>'
+        blank = '<option dir="auto" value="" disabled selected>Choose one</option>'
     options = ""
     for value, label in choices:
         given = f' value="{escape(value)}"' if value != label else ""
         selected = " selected" if value == text else ""
-        options += f"<option{given}{selected}>{escape(label)}</option>"
-    return f"<select {attributes}{required}>{blank}{options}</select>"
+        options += f'<option dir="auto"{given}{selected}>{escape(label)}</option>'
+    return f'<select dir="auto" {attributes}{required}>{blank}{options}</select>'
 
 
 def limit_attributes(param: Param) -> str:

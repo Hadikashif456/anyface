@@ -401,10 +401,10 @@ class WebApp:
         if self.command and "cli" in spec.interfaces:
             line = cli_command(self.command, spec, values, len(self.specs) > 1, powershell)
             if line:
-                parts.append(f"<p>Command line{shell}</p><pre>{escape(line)}</pre>")
+                parts.append(f'<p>Command line{shell}</p><pre dir="ltr">{escape(line)}</pre>')
         if self.api_url and "api" in spec.interfaces:
             line = curl_command(self.api_url, spec, values, self.token_env, powershell)
-            parts.append(f"<p>REST API{shell}</p><pre>{escape(line)}</pre>")
+            parts.append(f'<p>REST API{shell}</p><pre dir="ltr">{escape(line)}</pre>')
         if not parts:
             return ""
         return f'<div class="commands"><h3>Run it again</h3>{"".join(parts)}</div>'
@@ -413,15 +413,15 @@ class WebApp:
         self, spec: FunctionSpec, state: FormState | None = None, result_html: str = "", *, notice: str = ""
     ) -> Response:
         back = back_header(self.root) if len(self.specs) > 1 else ""
+        description = f'<p class="description" dir="auto">{escape(spec.description)}</p>' if spec.description else ""
         alert = f'<p class="field-error" role="alert">{escape(notice)}</p>' if notice else ""
-        description = f'<p class="description">{escape(spec.description)}</p>' if spec.description else ""
         examples = (
-            f'<section class="examples"><h2>Examples</h2><pre>{escape(spec.examples)}</pre></section>'
+            f'<section class="examples"><h2>Examples</h2><pre dir="ltr">{escape(spec.examples)}</pre></section>'
             if spec.examples
             else ""
         )
         body = (
-            f"{back}<h1>{escape(title_case(spec.name))}</h1>{description}"
+            f'{back}<h1 dir="auto">{escape(title_case(spec.name))}</h1>{description}'
             f'<form class="card" method="post" action="{escape(self.root)}/run/{quote(spec.name)}"'
             f' enctype="multipart/form-data" data-max-bytes="{self.max_body}"'
             f' data-max-mb="{self.max_body / MEGABYTE:g}">'
@@ -451,9 +451,9 @@ class WebApp:
         back = back_header(self.root) if len(self.specs) > 1 else ""
         name = title_case(job.spec.name)
         body = (
-            f"{back}<h1>{escape(name)}</h1>"
+            f'{back}<h1 dir="auto">{escape(name)}</h1>'
             f'<section class="card result running" data-live><h2>Running</h2>{bar}'
-            f'<p class="status" role="status">{escape(status)}</p>{live_items(run.items)}'
+            f'<p class="status" role="status" dir="auto">{escape(status)}</p>{live_items(run.items)}'
             f'<p class="help elapsed">{elapsed} This page updates by itself.</p></section>'
             f"<script>{PAGE_SCRIPT}</script>"
         )
@@ -463,10 +463,12 @@ class WebApp:
     def index_page(self) -> Response:
         links = "".join(
             f'<a href="{escape(self.root)}/run/{quote(spec.name)}">'
-            f"{escape(title_case(spec.name))}<span>{escape(spec.summary)}</span></a>"
+            f'{escape(title_case(spec.name))}<span dir="auto">{escape(spec.summary)}</span></a>'
             for spec in self.specs.values()
         )
-        body = f'<h1>{escape(self.title)}</h1><nav class="card functions" aria-label="Functions">{links}</nav>'
+        body = (
+            f'<h1 dir="auto">{escape(self.title)}</h1><nav class="card functions" aria-label="Functions">{links}</nav>'
+        )
         return self.page(self.title, body)
 
     def download(self, token: str) -> Response:
@@ -493,9 +495,9 @@ def live_items(items: list[Any]) -> str:
     if not items:
         return '<div class="items"></div>'
     earlier = len(items) - MAX_LIVE_ITEMS
-    note = f'<p class="help">{earlier} earlier items are not shown yet.</p>' if earlier > 0 else ""
+    note = f'<p class="help" dir="auto">{earlier} earlier items are not shown yet.</p>' if earlier > 0 else ""
     lines = "\n".join(live_line(item) for item in items[-MAX_LIVE_ITEMS:])
-    return f'<div class="items">{note}<pre>{escape(lines)}</pre></div>'
+    return f'<div class="items">{note}<pre dir="auto">{escape(lines)}</pre></div>'
 
 
 def live_line(item: Any) -> str:
@@ -511,7 +513,7 @@ def page(title: str, body: str, status: int = 200, head: str = "", footer: str =
 
 
 def message_page(status: int, title: str, message: str) -> Response:
-    return page(title, f"<h1>{escape(title)}</h1><p>{escape(message)}</p>", status=status)
+    return page(title, f'<h1 dir="auto">{escape(title)}</h1><p>{escape(message)}</p>', status=status)
 
 
 def back_header(root: str) -> str:
@@ -519,13 +521,13 @@ def back_header(root: str) -> str:
 
 
 def login_page(error: str = "", status: int = 200, root: str = "") -> Response:
-    error_html = f'<p class="field-error" id="token-error">{escape(error)}</p>' if error else ""
+    error_html = f'<p class="field-error" dir="auto" id="token-error">{escape(error)}</p>' if error else ""
     accessibility = ' aria-describedby="token-error" aria-invalid="true"' if error else ""
     body = (
-        "<h1>Log in</h1><p>This server asks for a token before it runs anything.</p>"
+        '<h1 dir="auto">Log in</h1><p>This server asks for a token before it runs anything.</p>'
         f'<form class="card" method="post" action="{escape(root)}/login">'
-        '<div class="field"><label for="token">Token</label>'
-        f'<input type="password" id="token" name="token"{accessibility}'
+        '<div class="field"><label dir="auto" for="token">Token</label>'
+        f'<input dir="auto" type="password" id="token" name="token"{accessibility}'
         ' autocomplete="current-password" required autofocus>'
         f'{error_html}</div><button type="submit">Log in</button></form>'
     )
@@ -550,7 +552,9 @@ def clean_path(path: str) -> str:
 
 
 def not_found(root: str = "") -> Response:
-    return page("Not found", f'<h1>Not found</h1><p><a href="{escape(root)}/">Back to the start</a></p>', status=404)
+    return page(
+        "Not found", f'<h1 dir="auto">Not found</h1><p><a href="{escape(root)}/">Back to the start</a></p>', status=404
+    )
 
 
 class FormServer(ThreadingHTTPServer):

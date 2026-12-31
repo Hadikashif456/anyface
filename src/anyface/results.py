@@ -45,7 +45,9 @@ def result_parts(result: Any, link: Linker) -> str:
         contents = table_csv(rows)
         address, name = link(contents, "result.csv")
         label = f"Download CSV ({size_text(len(contents))})"
-        download = f'<p class="table-note"><a href="{escape(address)}" download="{escape(name)}">{label}</a></p>'
+        download = (
+            f'<p class="table-note" dir="auto"><a href="{escape(address)}" download="{escape(name)}">{label}</a></p>'
+        )
         return f"{table_block(rows)}{download}<details><summary>JSON</summary>{text_block(rows)}</details>"
     return text_block(result)
 
@@ -129,18 +131,20 @@ def table_block(rows: list[dict[Any, Any]]) -> str:
     keys = list(rows[0])
     numeric = {key for key in keys if all(is_number(row[key]) or row[key] is None for row in rows)}
     number_class = ' class="number"'
-    head = "".join(f'<th scope="col"{number_class if key in numeric else ""}>{escape(str(key))}</th>' for key in keys)
+    head = "".join(
+        f'<th scope="col" dir="auto"{number_class if key in numeric else ""}>{escape(str(key))}</th>' for key in keys
+    )
     shown = rows[:MAX_TABLE_ROWS]
     body = "".join("<tr>" + "".join(table_cell(row[key]) for key in keys) + "</tr>" for row in shown)
     if len(rows) > MAX_TABLE_ROWS:
         left_out = len(rows) - MAX_TABLE_ROWS
         note = (
-            f'<p class="table-note">Showing the first {MAX_TABLE_ROWS} of {len(rows)} rows; '
+            f'<p class="table-note" dir="auto">Showing the first {MAX_TABLE_ROWS} of {len(rows)} rows; '
             f"{left_out} more are in the CSV and the JSON.</p>"
         )
     else:
         unit = "row" if len(rows) == 1 else "rows"
-        note = f'<p class="table-note">{len(rows)} {unit}.</p>'
+        note = f'<p class="table-note" dir="auto">{len(rows)} {unit}.</p>'
     table = f'<div class="table-wrap"><table><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table></div>{note}'
     return output_block(table_delimited(shown, "\t"), table)
 
@@ -152,11 +156,11 @@ def is_number(value: Any) -> bool:
 def table_cell(value: Any) -> str:
     plain = to_jsonable(value)
     if plain is None:
-        return "<td></td>"
+        return '<td dir="auto"></td>'
     if is_number(plain):
-        return f'<td class="number">{escape(str(plain))}</td>'
+        return f'<td class="number" dir="auto">{escape(str(plain))}</td>'
     text = plain if isinstance(plain, str) else json.dumps(plain, ensure_ascii=False)
-    return f"<td>{linked_text(text)}</td>"
+    return f'<td dir="auto">{linked_text(text)}</td>'
 
 
 def linked_text(text: str) -> str:
@@ -188,7 +192,11 @@ def without_closing_punctuation(address: str) -> str:
 
 def output_block(text: str, visible: str = "") -> str:
     lead = "\n" if text.startswith(("\n", "\r")) else ""
-    pre = f"<pre hidden>{lead}{escape(text)}</pre>" if visible else f"<pre>{lead}{linked_text(text)}</pre>"
+    pre = (
+        f'<pre hidden dir="auto">{lead}{escape(text)}</pre>'
+        if visible
+        else f'<pre dir="auto">{lead}{linked_text(text)}</pre>'
+    )
     return (
         f'<div class="output">{visible}{pre}'
         '<button type="button" class="copy" hidden>Copy</button>'

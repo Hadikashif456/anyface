@@ -82,7 +82,7 @@ def test_the_web_server_runs_a_form_and_answers_head_without_a_body(server):
     posted = raw_request(server, head.encode() + body)
     assert posted.startswith(b"HTTP/1.0 303 ")
     path = re.search(rb"Location: (/jobs/[^\r]+)", posted)[1]
-    assert b"<pre>42</pre>" in raw_request(server, b"GET " + path + b" HTTP/1.1\r\nHost: localhost\r\n\r\n")
+    assert b'<pre dir="auto">42</pre>' in raw_request(server, b"GET " + path + b" HTTP/1.1\r\nHost: localhost\r\n\r\n")
     answer = raw_request(server, b"HEAD /health HTTP/1.1\r\nHost: localhost\r\n\r\n")
     assert b"Content-Length: 16" in answer and answer.endswith(b"\r\n\r\n")
 
@@ -141,7 +141,7 @@ def test_live_page_lists_the_latest_items_of_a_running_generator():
         address = dict(web.handle_post("/run/count", FORM, b"").headers)["Location"]
         page = web.handle_get(address).body.decode()
         assert "data-live><h2>Running</h2>" in page and "10 earlier items are not shown yet." in page
-        assert re.search(r"<pre>10\n11\n.*\n59</pre>", page, re.DOTALL)
+        assert re.search(r'<pre dir="(?:auto|ltr)">10\n11\n.*\n59</pre>', page, re.DOTALL)
         release.set()
         assert web.jobs[address.rpartition("/")[2]].finished.wait(5)
         page = web.handle_get(address).body.decode()
@@ -213,7 +213,7 @@ def test_a_public_server_checks_named_hosts_and_never_opens_its_own_files(tmp_pa
         assert web.guard("GET", "/", {"Host": "other.example"}).status == 400
         assert "open its own files by path" in post_form(web, "/run/read", FORM, body).body.decode()
     with closing(web_app(read)) as web:
-        assert "<pre>secret</pre>" in post_form(web, "/run/read", FORM, body).body.decode()
+        assert '<pre dir="auto">secret</pre>' in post_form(web, "/run/read", FORM, body).body.decode()
 
 
 def test_input_details_shape_the_control_and_secrets_never_come_back():
@@ -225,11 +225,11 @@ def test_input_details_shape_the_control_and_secrets_never_come_back():
 
     with closing(web_app(publish, command=["python", "app.py"])) as web:
         form = web.handle_get("/").body.decode()
-        assert '<label for="notes">Release notes' in form
-        assert '<textarea id="notes" name="notes" autofocus placeholder="What changed?" required>' in form
-        assert '<input type="password" id="key" name="key"' in form and "default-key" not in form
+        assert '<label dir="auto" for="notes">Release notes' in form
+        assert '<textarea dir="auto" id="notes" name="notes" autofocus placeholder="What changed?" required>' in form
+        assert '<input dir="auto" type="password" id="key" name="key"' in form and "default-key" not in form
         page = post_form(web, "/run/publish", FORM, b"notes=hi&key=hunter2").body.decode()
-        assert "<pre>7</pre>" in page and "hunter2" not in page and "Run it again" not in page
+        assert '<pre dir="auto">7</pre>' in page and "hunter2" not in page and "Run it again" not in page
         assert '<section class="card result" tabindex="-1" autofocus>' in page
         assert 'name="notes" autofocus' not in page
 
@@ -278,7 +278,7 @@ def test_error_box_includes_the_copy_button_and_full_message():
     html = error_box(message)
 
     assert '<section class="card result error"><h2>Error</h2><div class="output">' in html
-    assert "<pre>The request failed: &lt;invalid value&gt;\nPlease try again.</pre>" in html
+    assert '<pre dir="auto">The request failed: &lt;invalid value&gt;\nPlease try again.</pre>' in html
     assert '<button type="button" class="copy" hidden>Copy</button>' in html
     assert '<span class="copy-status sr-only" role="status"></span>' in html
 
@@ -300,6 +300,6 @@ def test_refreshing_a_quick_result_does_not_repeat_the_run(root):
         address = dict(response.headers)["Location"]
         assert address.startswith(f"{root}/jobs/")
         result = web.handle_get(address)
-        assert b"<pre>42</pre>" in result.body
+        assert b'<pre dir="auto">42</pre>' in result.body
         assert web.handle_get(address).body == result.body
         assert calls == [42]

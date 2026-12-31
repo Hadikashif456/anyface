@@ -274,8 +274,8 @@ def test_a_list_of_objects_with_fields_shows_as_a_table_with_a_csv(make):
         return named_link(result, name)
 
     shown = result_parts([make("<Oslo>", 700_000), make("Lima", 10_000_000)], link)
-    assert '<th scope="col">name</th><th scope="col" class="number">people</th>' in shown
-    assert '<td>&lt;Oslo&gt;</td><td class="number">700000</td>' in shown
+    assert '<th scope="col" dir="auto">name</th><th scope="col" dir="auto" class="number">people</th>' in shown
+    assert '<td dir="auto">&lt;Oslo&gt;</td><td class="number" dir="auto">700000</td>' in shown
     assert 'download="result.csv">Download CSV' in shown
     assert offered == [b"\xef\xbb\xbfname,people\r\n<Oslo>,700000\r\nLima,10000000\r\n"]
 

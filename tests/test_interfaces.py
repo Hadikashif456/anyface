@@ -97,7 +97,7 @@ def test_web_form_displays_docstring_examples_and_omits_empty_section():
         documented_page = web.form_page(app.specs["documented"]).body.decode()
         undocumented_page = web.form_page(app.specs["undocumented"]).body.decode()
 
-    assert '<section class="examples"><h2>Examples</h2><pre>documented Ada</pre></section>' in documented_page
+    assert '<section class="examples"><h2>Examples</h2><pre dir="ltr">documented Ada</pre></section>' in documented_page
     assert '<section class="examples">' not in undocumented_page
 
 
@@ -195,13 +195,17 @@ def test_web_form_shows_rows_of_dicts_and_dataframes_as_tables():
 
     with closing(WebApp(list(app.specs.values()), "Shop")) as web:
         page = post_form(web, "/run/customers", "application/x-www-form-urlencoded", b"count=2").body.decode()
-        assert '<th scope="col">name</th><th scope="col" class="number">spent</th>' in page
-        assert '<td>&lt;b&gt;1&lt;/b&gt;</td><td class="number">1.5</td><td>[&quot;new&quot;]</td><td></td>' in page
-        assert '<p class="table-note">2 rows.</p>' in page
+        assert '<th scope="col" dir="auto">name</th><th scope="col" dir="auto" class="number">spent</th>' in page
+        assert (
+            '<td dir="auto">&lt;b&gt;1&lt;/b&gt;</td>'
+            '<td class="number" dir="auto">1.5</td>'
+            '<td dir="auto">[&quot;new&quot;]</td><td dir="auto"></td>' in page
+        )
+        assert '<p class="table-note" dir="auto">2 rows.</p>' in page
         assert "<details><summary>JSON</summary>" in page and "<b>" not in page
 
         single = post_form(web, "/run/customers", "application/x-www-form-urlencoded", b"count=1").body.decode()
-        assert '<p class="table-note">1 row.</p>' in single
+        assert '<p class="table-note" dir="auto">1 row.</p>' in single
 
         long = post_form(web, "/run/customers", "application/x-www-form-urlencoded", b"count=501").body.decode()
         assert (
@@ -210,7 +214,7 @@ def test_web_form_shows_rows_of_dicts_and_dataframes_as_tables():
         )
 
         frame = post_form(web, "/run/customers", "application/x-www-form-urlencoded", b"frame=on").body.decode()
-        assert '<td>Pune</td><td class="number">3</td>' in frame
+        assert '<td dir="auto">Pune</td><td class="number" dir="auto">3</td>' in frame
 
         # Rows with different keys stay plain JSON.
         assert "<table>" not in post_form(web, "/run/ragged", "application/x-www-form-urlencoded", b"").body.decode()
@@ -253,7 +257,9 @@ def test_web_table_copy_uses_displayed_rows_as_spreadsheet_tsv():
     with closing(WebApp(list(app.specs.values()), "Tools")) as web:
         page = post_form(web, "/run/report", "application/x-www-form-urlencoded", b"").body.decode()
         assert "<b>" not in page
-        match = re.search(r'<pre hidden>(.*?)</pre><button type="button" class="copy" hidden>Copy</button>', page, re.S)
+        match = re.search(
+            r'<pre hidden dir="auto">(.*?)</pre><button type="button" class="copy" hidden>Copy</button>', page, re.S
+        )
         assert match
         rows = list(csv.reader(io.StringIO(unescape(match[1]), newline=""), delimiter="\t"))
         assert rows[0] == ["'=name", "value"]
@@ -281,15 +287,15 @@ def test_web_addresses_in_text_and_table_cells_are_links_and_copy_stays_plain():
 
     with closing(WebApp(list(app.specs.values()), "Tools")) as web:
         page = post_form(web, "/run/note", "application/x-www-form-urlencoded", b"").body.decode()
-        shown = re.search(r'<div class="output"><pre>(.*?)</pre>', page, re.S)[1]
+        shown = re.search(r'<div class="output"><pre dir="auto">(.*?)</pre>', page, re.S)[1]
         assert shown.startswith(f"See {web_address_link('https://example.com/a')}&quot;onclick=")
         assert shown.count("<a ") == 1 and "<b>" not in shown
         assert unescape(re.sub(r"</?a\b[^>]*>", "", shown)) == hostile
 
         page = post_form(web, "/run/links", "application/x-www-form-urlencoded", b"").body.decode()
         table, json_part = page.split("<summary>JSON</summary>")
-        assert f"<td>{shown}</td><td>javascript:alert(1)</td>" in table
-        copied = re.search(r"<pre hidden>(.*?)</pre>", table, re.S)[1]
+        assert f'<td dir="auto">{shown}</td><td dir="auto">javascript:alert(1)</td>' in table
+        copied = re.search(r"<pre hidden dir=\"auto\">(.*?)</pre>", table, re.S)[1]
         assert "<a " not in copied and hostile in next(
             row[0] for row in list(csv.reader(io.StringIO(unescape(copied), newline=""), delimiter="\t"))[1:]
         )
@@ -325,13 +331,13 @@ def test_other_text_is_not_a_link(text: str):
     [("plain", ""), ("\none", "\n"), ("\n\ntwo", "\n"), ("\r\nthree", "\n")],
 )
 def test_output_block_keeps_a_leading_line_break(text: str, lead: str):
-    assert f"<pre>{lead}{escape(text)}</pre>" in text_block(text)
-    assert f"<pre hidden>{lead}{escape(text)}</pre>" in output_block(text, visible="<table></table>")
+    assert f'<pre dir="auto">{lead}{escape(text)}</pre>' in text_block(text)
+    assert f'<pre hidden dir="auto">{lead}{escape(text)}</pre>' in output_block(text, visible="<table></table>")
 
 
 def test_a_leading_line_break_still_links_the_addresses_after_it():
     linked = text_block("\nhttps://example.com/x")
-    assert '<pre>\n\n<a href="https://example.com/x"' in linked
+    assert '<pre dir="auto">\n\n<a href="https://example.com/x"' in linked
     assert "</a></pre>" in linked
 
 
@@ -390,7 +396,7 @@ def test_web_form_runs_function_and_shows_errors():
         assert "/run/shout" in index and "/run/line_count" in index
 
         form = web.handle_get("/run/shout").body.decode()
-        assert 'name="times"' in form and 'type="checkbox"' in form and "<option selected>upper</option>" in form
+        assert 'name="times"' in form and 'type="checkbox"' in form and "selected>upper</option>" in form
 
         result = post_form(web, "/run/shout", "application/x-www-form-urlencoded", b"text=hey&times=2&exclaim=on")
         assert "HEY HEY!" in result.body.decode()
@@ -399,7 +405,7 @@ def test_web_form_runs_function_and_shows_errors():
         assert "This field is required." in missing.body.decode()
 
         spaced = post_form(web, "/run/shout", "application/x-www-form-urlencoded", b"text=+a++b+&case=lower")
-        assert "<pre> a  b </pre>" in spaced.body.decode()
+        assert '<pre dir="auto"> a  b </pre>' in spaced.body.decode()
 
         assert 'href="/run/shout">Clear form</a>' in result.body.decode()
         cleared = web.handle_get("/run/shout").body.decode()
@@ -411,7 +417,7 @@ def test_web_form_runs_function_and_shows_errors():
         assert 'value="hey"' not in cleared
 
         assert 'value="1"' in cleared
-        assert "<option selected>upper</option>" in cleared
+        assert "selected>upper</option>" in cleared
         assert " checked>" not in cleared
 
 
@@ -947,8 +953,8 @@ def test_web_date_controls_parse_values_and_keep_timezone_default(schedule_app):
         assert '"ends_at": "2026-12-08T17:45:00"' in page
 
         invalid = web.handle_post(path, content_type, b"day=2026-02-29&starts_at=2026-12-08T25:00")
-        assert 'class="field-error" id="day-error">day:' in invalid.body.decode()
-        assert 'class="field-error" id="starts_at-error">starts_at:' in invalid.body.decode()
+        assert 'class="field-error" dir="auto" id="day-error">day:' in invalid.body.decode()
+        assert 'class="field-error" dir="auto" id="starts_at-error">starts_at:' in invalid.body.decode()
 
 
 def test_rest_date_schema_and_validation(schedule_app):
@@ -1024,7 +1030,8 @@ def test_web_text_result_has_a_copy_button_and_the_page_script_is_the_only_one_a
             web, "/run/shout", "application/x-www-form-urlencoded", b"text=a+%3Cb%3E&case=lower"
         ).body.decode()
         copy_block = re.search(
-            r'<div class="output"><pre>(.*?)</pre><button type="button" class="copy" hidden>Copy</button>', page
+            r'<div class="output"><pre dir="auto">(.*?)</pre><button type="button" class="copy" hidden>Copy</button>',
+            page,
         )
         assert copy_block and unescape(copy_block[1]) == "a <b>"
 
@@ -1059,7 +1066,7 @@ def test_web_result_shows_matching_cli_and_curl_commands(capsys, monkeypatch):
     with closing(WebApp(specs, "Tools", command=["python", "app.py"], api_url=api_url)) as web:
         page = post_form(web, "/run/shout", "application/x-www-form-urlencoded", form).body.decode()
         assert "<b>" not in page and "it&#x27;s &lt;b&gt;" in page
-        cli, curl = [unescape(block) for block in re.findall(r"<pre>(.*?)</pre>", page)[1:]]
+        cli, curl = [unescape(block) for block in re.findall(r'<pre dir="(?:auto|ltr)">(.*?)</pre>', page)[1:]]
 
         assert cli == "python app.py shout --times 2 --exclaim --case lower 'it'\"'\"'s <b>'"
         app.run(shlex.split(cli)[2:])
@@ -1178,7 +1185,7 @@ def test_web_form_offers_returned_bytes_and_each_returned_file_as_downloads(tmp_
         links = re.findall(r'href="(/download/[^"]+)" download="([^"]+)"', page)
         assert [name for _, name in links] == ["one.txt", "two.csv"]
         assert [web.handle_get(link).file.read_bytes() for link, _ in links] == [b"1", b"2"]
-        assert "<pre>not a file</pre>" in page and "<img" not in page
+        assert '<pre dir="auto">not a file</pre>' in page and "<img" not in page
 
         page = post_form(web, "/run/media", "application/x-www-form-urlencoded", b"").body.decode()
         assert '<audio controls src="/download/' in page and 'download="song.mp3"' in page
@@ -1192,7 +1199,7 @@ def test_web_form_offers_returned_bytes_and_each_returned_file_as_downloads(tmp_
         assert download.file.read_bytes() == b"%PDF-1.4 contents"
 
         page = post_form(web, "/run/note", "application/x-www-form-urlencoded", b"").body.decode()
-        assert "<pre>hello\nworld</pre>" in page
+        assert '<pre dir="auto">hello\nworld</pre>' in page
 
 
 def test_returned_bytes_are_raw_on_the_cli_and_base64_in_the_api(capsysbinary):
@@ -1523,7 +1530,7 @@ def test_lists_of_choices_and_dates_in_every_interface(capsys):
         ).body.decode()
         # The ticked box stays ticked after the failed submit, and the error names the parameter.
         assert 'value="bug" checked' in invalid
-        assert 'class="field-error" id="days-error">days:' in invalid
+        assert 'class="field-error" dir="auto" id="days-error">days:' in invalid
 
     api = create_api(list(app.specs.values()), "Tag")
     properties = api.openapi()["components"]["schemas"]["tag_input"]["properties"]
@@ -1711,3 +1718,26 @@ def test_mcp_streams_generator_items_as_progress_and_returns_the_list():
 
     assert "item 2" in str(asyncio.run(call()))
     assert updates == [(1, None, "item 1"), (2, None, "item 2")]
+
+
+def test_web_form_marks_user_text_with_automatic_direction():
+    app = App()
+
+    @app(description="مرحبا بالعالم")
+    def greet(name: Annotated[str, "שלום"], note: str = "مرحبا") -> str:
+        """Greet.
+
+        Examples:
+            greet --name=مرحبا
+        """
+        return f"مرحبا {name}"
+
+    with closing(WebApp(list(app.specs.values()), "Test")) as web:
+        page = web.handle_get("/run/greet").body.decode()
+    assert '<h1 dir="auto">' in page
+    assert '<p class="description" dir="auto">مرحبا بالعالم</p>' in page
+    assert '<label dir="auto" for="name">' in page
+    assert '<input dir="auto"' in page
+    assert '<pre dir="ltr">greet --name=مرحبا</pre>' in page
+    assert "unicode-bidi: plaintext" in page
+    assert "text-align: start" in page

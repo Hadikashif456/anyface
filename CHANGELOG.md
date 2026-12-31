@@ -5,6 +5,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ## [Unreleased]
 
 ### Added
+- Arabic, Hebrew, Persian and other right-to-left text is shown in the right direction in the web form.
 - Result tables in the web form say how many rows they have.
 - Date and date-time fields in the web form have buttons to fill in the local date or current date and time.
 - The web form shows upload progress for files totaling at least 1 MiB and keeps the form if the upload fails.

@@ -88,7 +88,7 @@ def shown_commands(monkeypatch, form, **options):
     specs = list(namespace["app"].specs.values())
     with closing(WebApp(specs, "Tools", command=["python", "app.py"], **options)) as web:
         page = post_form(web, "/run/order", "application/x-www-form-urlencoded", form).body.decode()
-    return page, [unescape(block) for block in re.findall(r"<pre>(.*?)</pre>", page, re.S)[1:]]
+    return page, [unescape(block) for block in re.findall(r'<pre dir="(?:auto|ltr)">(.*?)</pre>', page, re.S)[1:]]
 
 
 @on_windows
