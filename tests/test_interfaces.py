@@ -615,6 +615,14 @@ def test_max_upload_mb_limits_the_web_form_and_names_the_limit():
         assert client.post("/api/shout", json={"text": "x" * (limit + 1)}).status_code == 413
 
 
+def test_web_form_shows_the_configured_upload_limit_to_the_browser():
+    with closing(WebApp(list(make_app().specs.values()), "Tools", max_body=1572864)) as web:
+        page = web.handle_get("/run/line_count").body.decode()
+        assert 'data-max-bytes="1572864"' in page
+        assert 'data-max-mb="1.5"' in page
+        assert 'class="field-error upload-warning" role="alert"' in page
+
+
 def test_web_form_accepts_file_uploads():
     web = WebApp(list(make_app().specs.values()), "Tools")
     boundary = "XyZ"

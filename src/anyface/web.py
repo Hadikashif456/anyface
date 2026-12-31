@@ -405,7 +405,8 @@ class WebApp:
         body = (
             f"{back}<h1>{escape(title_case(spec.name))}</h1>{description}"
             f'<form class="card" method="post" action="{escape(self.root)}/run/{quote(spec.name)}"'
-            ' enctype="multipart/form-data">'
+            f' enctype="multipart/form-data" data-max-bytes="{self.max_body}"'
+            f' data-max-mb="{self.max_body / MEGABYTE:g}">'
             f"{render_inputs(spec, state or FormState())}"
             '<button type="submit" data-busy="Running...">Run</button>'
             f'<a class="clear-form" href="{escape(self.root)}/run/{quote(spec.name)}">Clear form</a></form>'

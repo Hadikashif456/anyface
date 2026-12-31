@@ -58,8 +58,22 @@
   }
 
   document.addEventListener("change", function (event) {
-    var note = event.target.type === "file" && event.target.parentNode.querySelector(".drop-note");
+    var input = event.target;
+    if (input.type !== "file" || !input.form) return;
+    var note = input.parentNode.querySelector(".drop-note");
     if (note) note.remove();
+    var form = input.form;
+    var total = 0;
+    form.querySelectorAll('input[type="file"]').forEach(function (field) {
+      Array.from(field.files).forEach(function (file) { total += file.size; });
+      field.setCustomValidity("");
+      field.parentNode.querySelector(".upload-warning").textContent = "";
+    });
+    if (total > Number(form.dataset.maxBytes)) {
+      var message = "Selected files exceed the " + form.dataset.maxMb + " MB request limit.";
+      input.setCustomValidity(message);
+      input.parentNode.querySelector(".upload-warning").textContent = message;
+    }
   });
 
   document.addEventListener("dragover", function (event) {
