@@ -64,6 +64,31 @@ def test_cli_parameter_named_command_does_not_clash_with_subcommands(capsys):
     assert capsys.readouterr().out == "ran ls\n"
 
 
+def test_cli_errors_name_options_as_typed(capsys):
+    from dataclasses import dataclass
+
+    @dataclass
+    class Size:
+        max_width: int
+
+    @dataclass
+    class Box:
+        size: Size
+
+    app = App()
+
+    @app
+    def greet(name: str, count: int, box: Box, mood: Literal["happy", "sad"] = "happy") -> str:
+        return f"{name} {count} {box.size.max_width} {mood}"
+
+    with pytest.raises(SystemExit):
+        app.run(["Bo", "many", "--box-size-max-width", "wide", "--mood", "angry"], prog="tools.py")
+    err = capsys.readouterr().err
+    assert "count: 'many' is not a whole number" in err
+    assert "--box-size-max-width: 'wide' is not a whole number" in err
+    assert "--mood: 'angry' is not one of: happy, sad" in err
+
+
 def test_results_are_shown_as_json_whatever_their_shape():
     import json
     from dataclasses import dataclass
@@ -609,7 +634,7 @@ def test_cli_parses_dates_and_utc_timestamps(schedule_app, capsys):
     assert '"starts_at": "2026-12-08T09:00:00+00:00"' in capsys.readouterr().out
     with pytest.raises(SystemExit):
         schedule_app.run(["2026-12-08", "--starts-at", "2026-12-08T25:00"])
-    assert "starts_at:" in capsys.readouterr().err
+    assert "--starts-at:" in capsys.readouterr().err
 
 
 def test_web_date_controls_parse_values_and_keep_timezone_default(schedule_app):
@@ -998,7 +1023,7 @@ def test_dataclass_and_pydantic_parameters_work_in_every_interface(capsys):
     assert capsys.readouterr().out == "800x600 sharpen=True 2026-01-02 +7\n"
     with pytest.raises(SystemExit):
         app.run(["--size-width", "8", "--window-start", "2026-01-02", "--window-days", "0"])
-    assert "window.days: Value error, needs at least one day" in capsys.readouterr().err
+    assert "--window-days: Value error, needs at least one day" in capsys.readouterr().err
 
     specs = list(app.specs.values())
     with closing(WebApp(specs, "Tools", command=["python", "app.py"])) as web:
@@ -1191,10 +1216,10 @@ def test_dict_parameters_in_every_interface(capsys):
     capsys.readouterr()
     with pytest.raises(SystemExit):
         app.run(["--counts", "apples=many"])
-    assert "counts[apples]: 'many' is not a whole number" in capsys.readouterr().err
+    assert "--counts[apples]: 'many' is not a whole number" in capsys.readouterr().err
     with pytest.raises(SystemExit):
         app.run(["--counts", "apples"])
-    assert "counts: expected key=value, got 'apples'" in capsys.readouterr().err
+    assert "--counts: expected key=value, got 'apples'" in capsys.readouterr().err
 
     with closing(WebApp(list(app.specs.values()), "Stock", command=["python", "app.py"])) as web:
         form = web.handle_get("/").body.decode()
