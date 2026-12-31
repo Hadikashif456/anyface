@@ -15,6 +15,7 @@ import pytest
 from anyface import App, ConversionError
 from anyface.commands import cli_command
 from anyface.output import guess_suffix
+from anyface.results import file_block
 from anyface.web import WebApp
 
 
@@ -188,15 +189,26 @@ def test_a_sound_is_offered_as_a_wav_file():
         (b"OggS\x00\x02", ".ogg"),
         (b"fLaC\x00\x00\x00\x22", ".flac"),
         (b"\x00\x00\x00\x18ftypisom", ".mp4"),
-        (b"\x00\x00\x00\x18ftypheic", ".bin"),
-        (b"\x00\x00\x00\x18ftypavif", ".bin"),
-        (b"\x00\x00\x00\x18ftypM4A ", ".bin"),
+        (b"\x00\x00\x00\x18ftypheic", ".heic"),
+        (b"\x00\x00\x00\x18ftypheix", ".heic"),
+        (b"\x00\x00\x00\x18ftypmif1", ".heic"),
+        (b"\x00\x00\x00\x18ftypavif", ".avif"),
+        (b"\x00\x00\x00\x18ftypM4A ", ".m4a"),
         (b"ftypisom", ".bin"),
         (b"\xff\x00\x90\x00", ".bin"),
     ],
 )
 def test_returned_sound_and_video_bytes_keep_their_extension(content, suffix):
     assert guess_suffix(content) == suffix
+
+
+def test_returned_avif_shows_as_picture_and_m4a_gets_a_player():
+    def link(result, name):
+        return name, name
+
+    assert '<img src="result.avif"' in file_block(b"picture", lambda result, name: link(result, "result.avif"))
+    assert '<audio controls src="result.m4a">' in file_block(b"sound", lambda result, name: link(result, "result.m4a"))
+    assert "<img" not in file_block(b"picture", lambda result, name: link(result, "result.heic"))
 
 
 def test_returned_svg_bmp_and_gzip_bytes_keep_their_extension():

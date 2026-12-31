@@ -16,6 +16,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - Empty ZIP archives returned as bytes download as `result.zip` instead of `result.bin`.
 - Returned MP3, OGG, FLAC and MP4 bytes download as `result.mp3`, `result.ogg`, `result.flac` and `result.mp4` instead of `result.bin`.
 - Returned SVG, BMP and gzip bytes download as `result.svg`, `result.bmp` and `result.gz` instead of `result.bin`, and the web form shows the SVG and BMP as pictures.
+- Returned M4A, HEIC and AVIF bytes download as `result.m4a`, `result.heic` and `result.avif` instead of `result.bin`, and the web form shows the AVIF as a picture and plays the M4A.
 - A returned `io.BytesIO` is offered as a file like returned `bytes`, and a returned `io.StringIO` is shown as text like a returned `str`, in every interface.
 - Errors for a wrong value on the command line name the option as it is typed, such as `--size-width`, instead of the Python parameter.
 
