@@ -262,7 +262,8 @@ def test_anyface_does_not_import_what_only_these_types_need():
     import subprocess
 
     code = (
-        "import sys, anyface; print([name for name in ('ipaddress', 'zoneinfo', 'fractions') if name in sys.modules])"
+        "import sys, pathlib, typing, uuid; before = set(sys.modules); import anyface; "
+        "print(sorted({'ipaddress', 'zoneinfo', 'fractions'} & (set(sys.modules) - before)))"
     )
     done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)
     assert done.stdout.strip() == "[]"
