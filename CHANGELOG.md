@@ -5,6 +5,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ## [Unreleased]
 
 ### Added
+- Web form checkbox lists with five or more choices have All and None buttons.
 - Web result tables have a Copy button that copies the displayed rows as tab-separated values for spreadsheets.
 - Download all web table rows as an Excel-compatible CSV, including rows beyond the preview.
 - `--completion fish` prints a completion script for the fish shell.
