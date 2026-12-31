@@ -180,7 +180,7 @@ def test_examples_are_preserved_from_google_and_numpy_docstrings():
         """
 
     google_expected = 'result = process("hello")\nprint(result)'
-    numpy_expected = f'{google_expected}\n---'
+    numpy_expected = f"{google_expected}\n---"
     assert build_spec(google).examples == google_expected
     assert build_spec(numpy).examples == numpy_expected
 
