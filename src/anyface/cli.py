@@ -256,7 +256,7 @@ def build_parser(specs: list[FunctionSpec], prog: str) -> argparse.ArgumentParse
 def help_epilog(spec: FunctionSpec) -> str:
     if not spec.examples:
         return SERVER_HINT
-    return f"{SERVER_HINT}\\n\\nExamples:\\n{spec.examples}"
+    return "\n\n".join((SERVER_HINT, f"Examples:\n{spec.examples}"))
 
 
 def escape_help(text: str) -> str:

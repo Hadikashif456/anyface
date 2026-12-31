@@ -73,7 +73,7 @@ def test_cli_help_displays_docstring_examples(capsys):
     assert error.value.code == 0
     help_text = capsys.readouterr().out
     assert "Examples:" in help_text
-    assert "greet Ada\\n    greet Grace" in help_text
+    assert "greet Ada\n    greet Grace" in help_text
 
 
 def test_web_form_displays_docstring_examples_and_omits_empty_section():

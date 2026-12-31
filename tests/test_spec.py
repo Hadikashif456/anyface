@@ -179,8 +179,9 @@ def test_examples_are_preserved_from_google_and_numpy_docstrings():
             print(result)
         """
 
-    assert build_spec(google).examples == '    result = process("hello")\\n    print(result)'
-    assert build_spec(numpy).examples == '    result = process("hello")\\n    print(result)'
+    expected = '    result = process("hello")\n    print(result)'
+    assert build_spec(google).examples == expected
+    assert build_spec(numpy).examples == expected
 
 
 def test_functions_without_examples_keep_empty_examples_and_existing_help():
@@ -194,6 +195,7 @@ def test_functions_without_examples_keep_empty_examples_and_existing_help():
     spec = build_spec(plain)
     assert spec.examples == ""
     assert spec.params[0].help == "Input text."
+
 
 def test_unsupported_signatures_fail_early_with_a_clear_message():
     def star_kwargs(**values: int):
