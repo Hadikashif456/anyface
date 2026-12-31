@@ -176,6 +176,11 @@ class Job:
         self.result_html: str | None = None
 
 
+def download_name(name: str, suffix: str) -> str:
+    safe = safe_filename(name)
+    return safe if Path(safe).suffix or suffix == ".bin" else safe + suffix
+
+
 class WebApp:
     def __init__(
         self,
@@ -370,10 +375,11 @@ class WebApp:
 
     def offer_file(self, job: Job, result: Path | bytes | io.BytesIO, name: str | None) -> tuple[str, str]:
         if isinstance(result, Path):
-            name = result.name if name is None else safe_filename(name)
+            name = result.name if name is None else download_name(name, result.suffix)
         else:
             contents = bytes(buffer_contents(result))
-            result = job.folder.save("result" + guess_suffix(contents) if name is None else name, contents)
+            suffix = guess_suffix(contents)
+            result = job.folder.save("result" + suffix if name is None else download_name(name, suffix), contents)
             name = result.name
         token = secrets.token_urlsafe(16)
         self.downloads[token] = result, name

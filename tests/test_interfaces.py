@@ -1003,6 +1003,22 @@ def test_web_form_downloads_dict_files_using_safe_keys(tmp_path):
             assert response.file.read_bytes() == content
 
 
+def test_dict_files_without_an_ending_get_the_one_that_fits(tmp_path):
+    source = tmp_path / "original.txt"
+    source.write_bytes(b"hello")
+    app = App()
+
+    @app
+    def export() -> dict:
+        return {"chart": b"\x89PNG\r\n\x1a\npixels", "notes": source, "README": b"plain"}
+
+    with closing(WebApp(list(app.specs.values()), "Tools")) as web:
+        page = web.handle_post("/run/export", "application/x-www-form-urlencoded", b"").body.decode()
+        names = re.findall(r'href="/download/[^"]+" download="([^"]+)"', page)
+        assert names == ["chart.png", "notes.txt", "README"]
+        assert page.count('<img src="/download/') == 1
+
+
 def test_web_form_offers_returned_bytes_and_each_returned_file_as_downloads(tmp_path):
     png = b"\x89PNG\r\n\x1a\n" + b"pixels"
     first, second = tmp_path / "one.txt", tmp_path / "two.csv"
