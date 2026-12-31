@@ -159,8 +159,6 @@ def test_help_text_comes_from_google_and_numpy_docstrings():
     assert [param.help for param in spec.params] == ["Target width in pixels.", "Target height."]
     assert build_spec(numpy).params[0].help == "Target width."
 
-
-
 def test_examples_are_preserved_from_google_and_numpy_docstrings():
     def google(value: str):
         """Process a value.
@@ -177,11 +175,13 @@ def test_examples_are_preserved_from_google_and_numpy_docstrings():
         --------
             result = process("hello")
             print(result)
+            ---
         """
 
-    expected = '    result = process("hello")\n    print(result)'
-    assert build_spec(google).examples == expected
-    assert build_spec(numpy).examples == expected
+    google_expected = 'result = process("hello")\nprint(result)'
+    numpy_expected = f'{google_expected}\n---'
+    assert build_spec(google).examples == google_expected
+    assert build_spec(numpy).examples == numpy_expected
 
 
 def test_functions_without_examples_keep_empty_examples_and_existing_help():
