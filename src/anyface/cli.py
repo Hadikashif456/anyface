@@ -231,7 +231,10 @@ def build_parser(specs: list[FunctionSpec], prog: str) -> argparse.ArgumentParse
     formatter = argparse.RawDescriptionHelpFormatter
     if len(specs) == 1:
         parser = Parser(
-            prog=prog, description=escape_help(specs[0].description), epilog=SERVER_HINT, formatter_class=formatter
+            prog=prog,
+            description=escape_help(specs[0].description),
+            epilog=escape_help(help_epilog(specs[0])),
+            formatter_class=formatter,
         )
         add_all(parser, specs[0])
         return parser
@@ -243,10 +246,17 @@ def build_parser(specs: list[FunctionSpec], prog: str) -> argparse.ArgumentParse
             spec.cli_name,
             help=escape_help(spec.summary),
             description=escape_help(spec.description),
+            epilog=escape_help(help_epilog(spec)),
             formatter_class=formatter,
         )
         add_all(command, spec)
     return parser
+
+
+def help_epilog(spec: FunctionSpec) -> str:
+    if not spec.examples:
+        return SERVER_HINT
+    return "\n\n".join((SERVER_HINT, f"Examples:\n{spec.examples}"))
 
 
 def escape_help(text: str) -> str:

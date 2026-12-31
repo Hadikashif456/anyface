@@ -5,6 +5,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ## [Unreleased]
 
 ### Added
+- Google- and NumPy-style docstring examples appear in CLI help and web forms.
 - `Fraction`, `complex`, `timezone`, `ZoneInfo`, `bytearray` and the four address and network types from `ipaddress` work as parameters.
 - `deque`, `OrderedDict`, `defaultdict` and `Counter` work as parameters, and the function gets the type it asked for.
 - The web form shows a list of dataclasses, Pydantic models or named tuples as a table with a CSV download, like a list of dicts.

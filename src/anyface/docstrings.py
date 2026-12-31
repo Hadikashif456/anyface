@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import inspect
 import re
+import textwrap
 
 PARAM_SECTIONS = {"args", "arguments", "parameters", "params"}
 OTHER_SECTIONS = {
@@ -30,19 +31,25 @@ SPHINX_PARAM = re.compile(
 SPHINX_FIELD = re.compile(r"^:\w+(?:\s+[^:]+)?:")
 
 
-def parse_docstring(doc: str | None) -> tuple[str, dict[str, str]]:
+def parse_docstring(doc: str | None) -> tuple[str, dict[str, str], str]:
     if not doc:
-        return "", {}
+        return "", {}, ""
 
     lines = inspect.cleandoc(doc).splitlines()
     intro: list[str] = []
     help_by_name: dict[str, str] = {}
+    examples: list[str] = []
     section: str | None = None
     numpy_style = False
     entry_indent: int | None = None
     current: str | None = None
+    skip_numpy_underline = False
 
     for index, line in enumerate(lines):
+        if skip_numpy_underline:
+            skip_numpy_underline = False
+            continue
+
         stripped = line.strip()
         header = stripped.rstrip(":").lower()
         next_line = lines[index + 1].strip() if index + 1 < len(lines) else ""
@@ -61,10 +68,15 @@ def parse_docstring(doc: str | None) -> tuple[str, dict[str, str]]:
             continue
 
         if header in PARAM_SECTIONS | OTHER_SECTIONS and (stripped.endswith(":") or underlined):
-            section, numpy_style, entry_indent, current = header, underlined, None, None
+            section = "examples" if header in {"example", "examples"} else header
+            numpy_style, entry_indent, current = underlined, None, None
+            skip_numpy_underline = underlined and not stripped.endswith(":")
             continue
         if section is None:
             intro.append(line)
+            continue
+        if section == "examples":
+            examples.append(line)
             continue
         if section not in PARAM_SECTIONS or not stripped or set(stripped) == {"-"}:
             continue
@@ -79,4 +91,5 @@ def parse_docstring(doc: str | None) -> tuple[str, dict[str, str]]:
         elif current:
             help_by_name[current] = f"{help_by_name[current]} {stripped}".strip()
 
-    return "\n".join(intro).strip(), help_by_name
+    example_text = textwrap.dedent("\n".join(examples)).strip("\n")
+    return "\n".join(intro).strip(), help_by_name, example_text

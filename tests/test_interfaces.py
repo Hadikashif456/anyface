@@ -54,6 +54,51 @@ def test_cli_subcommands_options_and_output(capsys, tmp_path):
     assert '"lines": 2' in capsys.readouterr().out
 
 
+def test_cli_help_displays_docstring_examples(capsys):
+    app = App()
+
+    @app
+    def greet(name: str) -> str:
+        """Greet someone.
+
+        Examples:
+            greet Ada
+            greet Grace
+        """
+        return f"Hello {name}"
+
+    with pytest.raises(SystemExit) as error:
+        app.run(["--help"])
+    assert error.value.code == 0
+    help_text = capsys.readouterr().out
+    assert "Examples:" in help_text
+    assert "greet Ada\ngreet Grace" in help_text
+
+
+def test_web_form_displays_docstring_examples_and_omits_empty_section():
+    app = App()
+
+    @app
+    def documented(name: str) -> str:
+        """Greet someone.
+
+        Examples:
+            documented Ada
+        """
+        return name
+
+    @app
+    def undocumented(name: str) -> str:
+        return name
+
+    with closing(WebApp(list(app.specs.values()), "Tools")) as web:
+        documented_page = web.form_page(app.specs["documented"]).body.decode()
+        undocumented_page = web.form_page(app.specs["undocumented"]).body.decode()
+
+    assert '<section class="examples"><h2>Examples</h2><pre>documented Ada</pre></section>' in documented_page
+    assert '<section class="examples">' not in undocumented_page
+
+
 def test_cli_parameter_named_command_does_not_clash_with_subcommands(capsys):
     app = make_app()
 
