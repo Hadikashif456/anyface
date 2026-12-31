@@ -145,6 +145,13 @@ def test_image_preview_has_a_hidden_dimensions_placeholder():
     assert '<p class="file-dimensions" hidden></p>' in html
 
 
+def test_svg_preview_has_no_dimensions_because_it_scales():
+    html = file_block(b"<svg/>", lambda _result, _filename: ("/download/logo.svg", "logo.svg"))
+
+    assert '<img src="/download/logo.svg" alt="logo.svg">' in html
+    assert "file-dimensions" not in html
+
+
 def test_results_are_shown_as_json_whatever_their_shape():
     import json
     from dataclasses import dataclass
