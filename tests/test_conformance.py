@@ -11,6 +11,7 @@ from typing import Annotated, Literal
 from urllib.parse import urlencode
 
 import pytest
+from web_helpers import post_form
 
 from anyface import App, Limits
 from anyface.output import to_json, to_jsonable
@@ -59,7 +60,7 @@ class Everywhere:
     def web(self, fields: list[tuple[str, str]]):
         with closing(WebApp([self.spec], "Tool")) as web:
             body = urlencode(fields).encode()
-            page = web.handle_post(f"/run/{self.name}", "application/x-www-form-urlencoded", body)
+            page = post_form(web, f"/run/{self.name}", "application/x-www-form-urlencoded", body)
             if b'class="field-error"' in page.body:
                 return BLOCKED
             (job,) = web.jobs.values()

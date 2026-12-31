@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Annotated, Literal
 
 import pytest
+from web_helpers import post_form
 
 from anyface import App, Limits
 from anyface.results import file_block, text_block
@@ -192,26 +193,26 @@ def test_web_form_shows_rows_of_dicts_and_dataframes_as_tables():
         return [{"a": 1}, {"b": 2}]
 
     with closing(WebApp(list(app.specs.values()), "Shop")) as web:
-        page = web.handle_post("/run/customers", "application/x-www-form-urlencoded", b"count=2").body.decode()
+        page = post_form(web, "/run/customers", "application/x-www-form-urlencoded", b"count=2").body.decode()
         assert '<th scope="col">name</th><th scope="col" class="number">spent</th>' in page
         assert '<td>&lt;b&gt;1&lt;/b&gt;</td><td class="number">1.5</td><td>[&quot;new&quot;]</td><td></td>' in page
         assert '<p class="table-note">2 rows.</p>' in page
         assert "<details><summary>JSON</summary>" in page and "<b>" not in page
 
-        single = web.handle_post("/run/customers", "application/x-www-form-urlencoded", b"count=1").body.decode()
+        single = post_form(web, "/run/customers", "application/x-www-form-urlencoded", b"count=1").body.decode()
         assert '<p class="table-note">1 row.</p>' in single
 
-        long = web.handle_post("/run/customers", "application/x-www-form-urlencoded", b"count=501").body.decode()
+        long = post_form(web, "/run/customers", "application/x-www-form-urlencoded", b"count=501").body.decode()
         assert (
             long.count("<tr>") == 501
             and "Showing the first 500 of 501 rows; 1 more are in the CSV and the JSON." in long
         )
 
-        frame = web.handle_post("/run/customers", "application/x-www-form-urlencoded", b"frame=on").body.decode()
+        frame = post_form(web, "/run/customers", "application/x-www-form-urlencoded", b"frame=on").body.decode()
         assert '<td>Pune</td><td class="number">3</td>' in frame
 
         # Rows with different keys stay plain JSON.
-        assert "<table>" not in web.handle_post("/run/ragged", "application/x-www-form-urlencoded", b"").body.decode()
+        assert "<table>" not in post_form(web, "/run/ragged", "application/x-www-form-urlencoded", b"").body.decode()
 
 
 def test_web_csv_includes_all_rows_and_protects_spreadsheet_text():
@@ -224,7 +225,7 @@ def test_web_csv_includes_all_rows_and_protects_spreadsheet_text():
         return [first, *rest, *[{"value": i, "=name": "last"} for i in range(496)]]
 
     with closing(WebApp(list(app.specs.values()), "Tools")) as web:
-        page = web.handle_post("/run/report", "application/x-www-form-urlencoded", b"").body.decode()
+        page = post_form(web, "/run/report", "application/x-www-form-urlencoded", b"").body.decode()
         url = re.search(r'href="(/download/[^"]+)" download="result.csv">Download CSV', page)[1]
         response = web.handle_get(url)
         assert "result.csv" in response.headers[0][1]
@@ -249,7 +250,7 @@ def test_web_table_copy_uses_displayed_rows_as_spreadsheet_tsv():
         return [first, *formulas, *rest]
 
     with closing(WebApp(list(app.specs.values()), "Tools")) as web:
-        page = web.handle_post("/run/report", "application/x-www-form-urlencoded", b"").body.decode()
+        page = post_form(web, "/run/report", "application/x-www-form-urlencoded", b"").body.decode()
         assert "<b>" not in page
         match = re.search(r'<pre hidden>(.*?)</pre><button type="button" class="copy" hidden>Copy</button>', page, re.S)
         assert match
@@ -278,13 +279,13 @@ def test_web_addresses_in_text_and_table_cells_are_links_and_copy_stays_plain():
         return [{"site": hostile, "other": "javascript:alert(1)"}]
 
     with closing(WebApp(list(app.specs.values()), "Tools")) as web:
-        page = web.handle_post("/run/note", "application/x-www-form-urlencoded", b"").body.decode()
+        page = post_form(web, "/run/note", "application/x-www-form-urlencoded", b"").body.decode()
         shown = re.search(r'<div class="output"><pre>(.*?)</pre>', page, re.S)[1]
         assert shown.startswith(f"See {web_address_link('https://example.com/a')}&quot;onclick=")
         assert shown.count("<a ") == 1 and "<b>" not in shown
         assert unescape(re.sub(r"</?a\b[^>]*>", "", shown)) == hostile
 
-        page = web.handle_post("/run/links", "application/x-www-form-urlencoded", b"").body.decode()
+        page = post_form(web, "/run/links", "application/x-www-form-urlencoded", b"").body.decode()
         table, json_part = page.split("<summary>JSON</summary>")
         assert f"<td>{shown}</td><td>javascript:alert(1)</td>" in table
         copied = re.search(r"<pre hidden>(.*?)</pre>", table, re.S)[1]
@@ -331,13 +332,13 @@ def test_web_form_runs_function_and_shows_errors():
         form = web.handle_get("/run/shout").body.decode()
         assert 'name="times"' in form and 'type="checkbox"' in form and "<option selected>upper</option>" in form
 
-        result = web.handle_post("/run/shout", "application/x-www-form-urlencoded", b"text=hey&times=2&exclaim=on")
+        result = post_form(web, "/run/shout", "application/x-www-form-urlencoded", b"text=hey&times=2&exclaim=on")
         assert "HEY HEY!" in result.body.decode()
 
         missing = web.handle_post("/run/shout", "application/x-www-form-urlencoded", b"text=&times=2")
         assert "This field is required." in missing.body.decode()
 
-        spaced = web.handle_post("/run/shout", "application/x-www-form-urlencoded", b"text=+a++b+&case=lower")
+        spaced = post_form(web, "/run/shout", "application/x-www-form-urlencoded", b"text=+a++b+&case=lower")
         assert "<pre> a  b </pre>" in spaced.body.decode()
 
         assert 'href="/run/shout">Clear form</a>' in result.body.decode()
@@ -427,7 +428,7 @@ def test_web_form_remembers_an_unchecked_box():
     def greet(loud: bool = True) -> str:
         return f"loud={loud}"
 
-    page = WebApp(list(app.specs.values()), "Greet").handle_post("/run/greet", "application/x-www-form-urlencoded", b"")
+    page = post_form(WebApp(list(app.specs.values()), "Greet"), "/run/greet", "application/x-www-form-urlencoded", b"")
     assert "loud=False" in page.body.decode() and " checked" not in page.body.decode()
 
 
@@ -582,7 +583,7 @@ def test_items_before_an_error_that_cannot_be_shown_do_not_hide_the_error():
         raise ValueError("after the loop")
 
     with closing(WebApp(list(app.specs.values()), "Tools")) as web:
-        page = web.handle_post("/run/items", "application/x-www-form-urlencoded", b"").body.decode()
+        page = post_form(web, "/run/items", "application/x-www-form-urlencoded", b"").body.decode()
     assert "the result contains itself" in unescape(page)
     assert "ValueError: after the loop" in page
 
@@ -641,7 +642,7 @@ def test_web_form_accepts_file_uploads():
         f"--{boundary}--\r\n"
     ).encode()
 
-    response = web.handle_post("/run/line_count", f"multipart/form-data; boundary={boundary}", body)
+    response = post_form(web, "/run/line_count", f"multipart/form-data; boundary={boundary}", body)
     page = response.body.decode()
     assert "&quot;lines&quot;: 3" in page
     assert "alpha" in page and "beta" in page
@@ -790,7 +791,8 @@ def test_web_and_api_share_one_port():
         form = client.get("/run/shout", headers=bearer)
         assert 'action="/run/shout"' in form.text and "Content-Security-Policy" in form.headers
         posted = client.post("/run/shout", data={"text": "hi", "times": "2"}, headers=bearer)
-        assert "HI HI" in posted.text
+        assert posted.status_code == 303
+        assert "HI HI" in client.get(posted.headers["location"], headers=bearer).text
         cross_site = {**bearer, "Origin": "https://evil.example"}
         assert client.post("/run/shout", data={"text": "hi"}, headers=cross_site).status_code == 403
 
@@ -877,7 +879,7 @@ def test_web_date_controls_parse_values_and_keep_timezone_default(schedule_app):
         assert 'type="datetime-local" step="any" id="starts_at" name="starts_at" value=""' in form
         assert 'name="ends_at" value="2026-12-08T16:30:15"' in form
 
-        result = web.handle_post(path, content_type, b"day=2026-12-08&starts_at=&ends_at=2026-12-08T17%3A45").body
+        result = post_form(web, path, content_type, b"day=2026-12-08&starts_at=&ends_at=2026-12-08T17%3A45").body
         page = unescape(result.decode())
         assert '"day": "2026-12-08"' in page
         assert '"starts_at": "2026-12-08T14:30:00+05:30"' in page
@@ -958,15 +960,15 @@ def test_web_text_result_has_a_copy_button_and_the_page_script_is_the_only_one_a
         pass
 
     with closing(WebApp(list(app.specs.values()), "Tools")) as web:
-        page = web.handle_post(
-            "/run/shout", "application/x-www-form-urlencoded", b"text=a+%3Cb%3E&case=lower"
+        page = post_form(
+            web, "/run/shout", "application/x-www-form-urlencoded", b"text=a+%3Cb%3E&case=lower"
         ).body.decode()
         copy_block = re.search(
             r'<div class="output"><pre>(.*?)</pre><button type="button" class="copy" hidden>Copy</button>', page
         )
         assert copy_block and unescape(copy_block[1]) == "a <b>"
 
-        done = web.handle_post("/run/nothing", "application/x-www-form-urlencoded", b"").body.decode()
+        done = post_form(web, "/run/nothing", "application/x-www-form-urlencoded", b"").body.decode()
         assert "<p>Done.</p>" in done and 'class="copy"' not in done
 
         csp = dict(SECURITY_HEADERS)["Content-Security-Policy"]
@@ -995,7 +997,7 @@ def test_web_result_shows_matching_cli_and_curl_commands(capsys, monkeypatch):
     api_url = "http://127.0.0.1:8000/api"
 
     with closing(WebApp(specs, "Tools", command=["python", "app.py"], api_url=api_url)) as web:
-        page = web.handle_post("/run/shout", "application/x-www-form-urlencoded", form).body.decode()
+        page = post_form(web, "/run/shout", "application/x-www-form-urlencoded", form).body.decode()
         assert "<b>" not in page and "it&#x27;s &lt;b&gt;" in page
         cli, curl = [unescape(block) for block in re.findall(r"<pre>(.*?)</pre>", page)[1:]]
 
@@ -1017,20 +1019,20 @@ def test_web_result_commands_follow_the_mode(monkeypatch):
     form = b"text=-hi&exclaim=on"
 
     with closing(WebApp(specs, "Tools", command=["anyface", "tools.py"])) as web:
-        page = unescape(web.handle_post("/run/shout", "application/x-www-form-urlencoded", form).body.decode())
+        page = unescape(post_form(web, "/run/shout", "application/x-www-form-urlencoded", form).body.decode())
         assert "anyface tools.py shout --exclaim -- -hi" in page and "curl" not in page
 
     with closing(WebApp(specs, "Tools", token=TOKEN, api_url="http://127.0.0.1:8000/api")) as web:
-        posted = web.handle_post("/run/shout", "application/x-www-form-urlencoded", form).body.decode()
+        posted = post_form(web, "/run/shout", "application/x-www-form-urlencoded", form).body.decode()
         assert '-H "Authorization: Bearer $ANYFACE_TOKEN"' in unescape(posted) and TOKEN not in posted
 
     api_url = "http://127.0.0.1:8000/api"
     with closing(WebApp(specs, "Tools", token=TOKEN, api_url=api_url, token_env="MY_SECRET")) as web:
-        posted = unescape(web.handle_post("/run/shout", "application/x-www-form-urlencoded", form).body.decode())
+        posted = unescape(post_form(web, "/run/shout", "application/x-www-form-urlencoded", form).body.decode())
         assert '-H "Authorization: Bearer $MY_SECRET"' in posted and "ANYFACE_TOKEN" not in posted
 
     with closing(WebApp(specs, "Tools")) as web:
-        plain = web.handle_post("/run/shout", "application/x-www-form-urlencoded", form).body.decode()
+        plain = post_form(web, "/run/shout", "application/x-www-form-urlencoded", form).body.decode()
         assert "Run it again" not in plain
 
 
@@ -1044,7 +1046,7 @@ def test_web_form_downloads_dict_files_using_safe_keys(tmp_path):
         return {"../icon.png": b"pixels", "count": 3, "folder/notes.txt": source}
 
     with closing(WebApp(list(app.specs.values()), "Tools")) as web:
-        page = web.handle_post("/run/export", "application/x-www-form-urlencoded", b"").body.decode()
+        page = post_form(web, "/run/export", "application/x-www-form-urlencoded", b"").body.decode()
         links = re.findall(r'href="(/download/[^"]+)" download="([^"]+)"', page)
         assert [name for _, name in links] == ["icon.png", "notes.txt"]
         assert '<img src="/download/' in page and '"count": 3' in unescape(page)
@@ -1064,7 +1066,7 @@ def test_dict_files_without_an_ending_get_the_one_that_fits(tmp_path):
         return {"chart": b"\x89PNG\r\n\x1a\npixels", "notes": source, "README": b"plain"}
 
     with closing(WebApp(list(app.specs.values()), "Tools")) as web:
-        page = web.handle_post("/run/export", "application/x-www-form-urlencoded", b"").body.decode()
+        page = post_form(web, "/run/export", "application/x-www-form-urlencoded", b"").body.decode()
         names = re.findall(r'href="/download/[^"]+" download="([^"]+)"', page)
         assert names == ["chart.png", "notes.txt", "README"]
         assert page.count('<img src="/download/') == 1
@@ -1107,29 +1109,29 @@ def test_web_form_offers_returned_bytes_and_each_returned_file_as_downloads(tmp_
         return buffer
 
     with closing(WebApp(list(app.specs.values()), "Tools")) as web:
-        page = web.handle_post("/run/picture", "application/x-www-form-urlencoded", b"").body.decode()
+        page = post_form(web, "/run/picture", "application/x-www-form-urlencoded", b"").body.decode()
         assert '<img src="/download/' in page and 'download="result.png"' in page
         download = web.handle_get(re.search(r'href="(/download/[^"]+)"', page)[1])
         assert download.file.read_bytes() == png and download.headers[0][1].startswith("attachment")
 
-        page = web.handle_post("/run/split", "application/x-www-form-urlencoded", b"").body.decode()
+        page = post_form(web, "/run/split", "application/x-www-form-urlencoded", b"").body.decode()
         links = re.findall(r'href="(/download/[^"]+)" download="([^"]+)"', page)
         assert [name for _, name in links] == ["one.txt", "two.csv"]
         assert [web.handle_get(link).file.read_bytes() for link, _ in links] == [b"1", b"2"]
         assert "<pre>not a file</pre>" in page and "<img" not in page
 
-        page = web.handle_post("/run/media", "application/x-www-form-urlencoded", b"").body.decode()
+        page = post_form(web, "/run/media", "application/x-www-form-urlencoded", b"").body.decode()
         assert '<audio controls src="/download/' in page and 'download="song.mp3"' in page
         assert '<video controls src="/download/' in page and 'download="clip.mp4"' in page
         assert page.index("<audio") < page.index('download="song.mp3"')
         assert page.index("<video") < page.index('download="clip.mp4"')
 
-        page = web.handle_post("/run/report", "application/x-www-form-urlencoded", b"").body.decode()
+        page = post_form(web, "/run/report", "application/x-www-form-urlencoded", b"").body.decode()
         assert 'download="result.pdf"' in page
         download = web.handle_get(re.search(r'href="(/download/[^\"]+)"', page)[1])
         assert download.file.read_bytes() == b"%PDF-1.4 contents"
 
-        page = web.handle_post("/run/note", "application/x-www-form-urlencoded", b"").body.decode()
+        page = post_form(web, "/run/note", "application/x-www-form-urlencoded", b"").body.decode()
         assert "<pre>hello\nworld</pre>" in page
 
 
@@ -1308,7 +1310,7 @@ def test_dataclass_and_pydantic_parameters_work_in_every_interface(capsys):
     with closing(WebApp(specs, "Tools", command=["python", "app.py"])) as web:
         page = web.handle_get("/").body.decode()
         assert page.count("<fieldset") == 2 and 'name="size.width"' in page and 'name="window.start"' in page
-        posted = web.handle_post("/run/plan", "application/x-www-form-urlencoded", b"size.width=7").body.decode()
+        posted = post_form(web, "/run/plan", "application/x-www-form-urlencoded", b"size.width=7").body.decode()
         assert "7x600 sharpen=False" in posted and "python app.py --size-width 7" in unescape(posted)
         missing = web.handle_post("/run/plan", "application/x-www-form-urlencoded", b"size.width=7&window.days=2")
         assert 'id="window.start-error"' in missing.body.decode()
@@ -1344,7 +1346,7 @@ def test_set_and_tuple_parameters_arrive_as_their_own_type(capsys):
 
     specs = list(app.specs.values())
     with closing(WebApp(specs, "Tools")) as web:
-        page = web.handle_post("/run/describe", "application/x-www-form-urlencoded", b"names=x%0Ay%0Ax&sizes=5")
+        page = post_form(web, "/run/describe", "application/x-www-form-urlencoded", b"names=x%0Ay%0Ax&sizes=5")
         assert "set [&#x27;x&#x27;, &#x27;y&#x27;] tuple (5,)" in page.body.decode()
 
     client = TestClient(create_api(specs, "Tools"), base_url="http://localhost")
@@ -1365,7 +1367,7 @@ def test_bool_parameter_whose_name_starts_with_no(capsys):
 
     # The command the web form shows for a checked box gives the same result when run.
     with closing(WebApp(list(app.specs.values()), "Tools", command=["python", "app.py"])) as web:
-        page = web.handle_post("/run/paint", "application/x-www-form-urlencoded", b"no_color=on").body.decode()
+        page = post_form(web, "/run/paint", "application/x-www-form-urlencoded", b"no_color=on").body.decode()
         assert "python app.py --no-color</pre>" in page
 
 
@@ -1404,7 +1406,7 @@ def test_web_result_hides_commands_for_uploaded_files():
         f"--{boundary}--\r\n"
     ).encode()
     with closing(WebApp(specs, "Tools", command=["python", "app.py"], api_url="http://127.0.0.1:8000/api")) as web:
-        page = web.handle_post("/run/line_count", f"multipart/form-data; boundary={boundary}", body).body.decode()
+        page = post_form(web, "/run/line_count", f"multipart/form-data; boundary={boundary}", body).body.decode()
         assert '"lines": 1' in unescape(page) and "Run it again" not in page
 
 
@@ -1449,7 +1451,8 @@ def test_lists_of_choices_and_dates_in_every_interface(capsys):
         form = web.handle_get("/run/tag").body.decode()
         assert 'type="checkbox" id="labels-bug" name="labels" value="bug"' in form
         assert 'type="checkbox" id="cases-upper" name="cases" value="upper" checked' in form
-        result = web.handle_post(
+        result = post_form(
+            web,
             "/run/tag",
             "application/x-www-form-urlencoded",
             b"labels=bug&labels=feature&cases=lower&days=2026-12-08",
@@ -1513,7 +1516,7 @@ def test_dict_parameters_in_every_interface(capsys):
         assert 'placeholder="One key=value per line"' in form
         assert ">env=dev</textarea>" in form
         page = unescape(
-            web.handle_post("/run/stock", "application/x-www-form-urlencoded", b"counts=a%3D2%0D%0Ab%3D5").body.decode()
+            post_form(web, "/run/stock", "application/x-www-form-urlencoded", b"counts=a%3D2%0D%0Ab%3D5").body.decode()
         )
         assert '"total": 7' in page
         assert "python app.py --counts a=2 b=5" in page
@@ -1577,13 +1580,13 @@ def test_cli_streams_generator_items_one_per_line(capsys):
 def test_web_form_shows_all_generator_items_and_partial_output_on_error():
     specs = list(generator_app().specs.values())
     with closing(WebApp(specs, "Tools")) as web:
-        page = web.handle_post("/run/count", "application/x-www-form-urlencoded", b"count=2").body.decode()
+        page = post_form(web, "/run/count", "application/x-www-form-urlencoded", b"count=2").body.decode()
         assert '"item 1"' in unescape(page) and '"item 2"' in unescape(page)
 
-        page = web.handle_post("/run/count_async", "application/x-www-form-urlencoded", b"count=2").body.decode()
+        page = post_form(web, "/run/count_async", "application/x-www-form-urlencoded", b"count=2").body.decode()
         assert '"number": 1' in unescape(page) and '"number": 2' in unescape(page)
 
-        page = web.handle_post("/run/fail", "application/x-www-form-urlencoded", b"count=1").body.decode()
+        page = post_form(web, "/run/fail", "application/x-www-form-urlencoded", b"count=1").body.decode()
         assert '"first"' in unescape(page) and "ValueError: boom" in page
 
 

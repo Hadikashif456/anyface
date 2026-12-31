@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Annotated
 
 import pytest
+from web_helpers import post_form
 
 from anyface import App, Input, Progress
 from anyface.execution import Runner
@@ -78,7 +79,10 @@ def test_the_web_server_runs_a_form_and_answers_head_without_a_body(server):
     head = (
         f"POST /run/double HTTP/1.1\r\nHost: localhost\r\nContent-Type: {FORM}\r\nContent-Length: {len(body)}\r\n\r\n"
     )
-    assert b"<pre>42</pre>" in raw_request(server, head.encode() + body)
+    posted = raw_request(server, head.encode() + body)
+    assert posted.startswith(b"HTTP/1.0 303 ")
+    path = re.search(rb"Location: (/jobs/[^\r]+)", posted)[1]
+    assert b"<pre>42</pre>" in raw_request(server, b"GET " + path + b" HTTP/1.1\r\nHost: localhost\r\n\r\n")
     answer = raw_request(server, b"HEAD /health HTTP/1.1\r\nHost: localhost\r\n\r\n")
     assert b"Content-Length: 16" in answer and answer.endswith(b"\r\n\r\n")
 
@@ -89,7 +93,7 @@ def test_uploads_and_results_are_deleted_with_their_run():
 
     with closing(web_app(copy)) as web:
         for index in range(MAX_JOBS + 5):
-            page = web.handle_post("/run/copy", *upload("a.txt", str(index).encode())).body
+            page = post_form(web, "/run/copy", *upload("a.txt", str(index).encode())).body
             assert b"Download result.bin" in page or b"/download/" in page
         for _ in range(100):
             if len(files_in(web.upload_dir)) == 2 * MAX_JOBS:
@@ -104,7 +108,7 @@ def test_a_refused_form_leaves_no_upload_behind():
         return file.name
 
     with closing(web_app(read)) as web:
-        page = web.handle_post("/run/read", *upload("a.txt", b"hi")).body
+        page = post_form(web, "/run/read", *upload("a.txt", b"hi")).body
         assert b"This field is required." in page and files_in(web.upload_dir) == []
         cut_short = upload("a.txt", b"hi")[1][:-4]
         assert web.handle_post("/run/read", "multipart/form-data; boundary=b", cut_short).status == 400
@@ -120,7 +124,7 @@ def test_upload_names_cannot_leave_the_folder(name):
 
     seen: list[Path] = []
     with closing(web_app(where)) as web:
-        assert web.handle_post("/run/where", *upload(name, b"x")).status == 200
+        assert post_form(web, "/run/where", *upload(name, b"x")).status == 200
         assert seen[0].resolve().is_relative_to(web.upload_dir.resolve())
 
 
@@ -151,7 +155,7 @@ def test_a_busy_or_slow_server_says_so():
         release.wait(10)
 
     with closing(web_app(wait, runner=Runner(timeout=0.1, max_runs=1))) as web:
-        assert "took longer than 0.1 seconds" in web.handle_post("/run/wait", FORM, b"").body.decode()
+        assert "took longer than 0.1 seconds" in post_form(web, "/run/wait", FORM, b"").body.decode()
         assert web.handle_post("/run/wait", FORM, b"").status == 503
         release.set()
 
@@ -182,9 +186,9 @@ def test_a_public_server_checks_named_hosts_and_never_opens_its_own_files(tmp_pa
     with closing(web_app(read, bind_host="0.0.0.0", allowed_hosts=["tools.example"])) as web:
         assert web.guard("GET", "/", {"Host": "tools.example"}) is None
         assert web.guard("GET", "/", {"Host": "other.example"}).status == 400
-        assert "open its own files by path" in web.handle_post("/run/read", FORM, body).body.decode()
+        assert "open its own files by path" in post_form(web, "/run/read", FORM, body).body.decode()
     with closing(web_app(read)) as web:
-        assert "<pre>secret</pre>" in web.handle_post("/run/read", FORM, body).body.decode()
+        assert "<pre>secret</pre>" in post_form(web, "/run/read", FORM, body).body.decode()
 
 
 def test_input_details_shape_the_control_and_secrets_never_come_back():
@@ -199,7 +203,7 @@ def test_input_details_shape_the_control_and_secrets_never_come_back():
         assert '<label for="notes">Release notes' in form
         assert '<textarea id="notes" name="notes" autofocus placeholder="What changed?" required>' in form
         assert '<input type="password" id="key" name="key"' in form and "default-key" not in form
-        page = web.handle_post("/run/publish", FORM, b"notes=hi&key=hunter2").body.decode()
+        page = post_form(web, "/run/publish", FORM, b"notes=hi&key=hunter2").body.decode()
         assert "<pre>7</pre>" in page and "hunter2" not in page and "Run it again" not in page
         assert '<section class="card result" tabindex="-1" autofocus>' in page
         assert 'name="notes" autofocus' not in page
@@ -210,7 +214,7 @@ def test_a_rejected_submission_keeps_focus_on_the_first_invalid_field():
         return number * 2
 
     with closing(web_app(double)) as web:
-        page = web.handle_post("/run/double", FORM, b"number=not-a-number").body.decode()
+        page = post_form(web, "/run/double", FORM, b"number=not-a-number").body.decode()
 
     number_input = re.search(r'<input\b[^>]*id="number"[^>]*>', page)
     assert number_input is not None
@@ -224,7 +228,7 @@ def test_a_failed_run_focuses_the_error():
         raise ValueError("The run failed.")
 
     with closing(web_app(fail)) as web:
-        page = web.handle_post("/run/fail", FORM, b"").body.decode()
+        page = post_form(web, "/run/fail", FORM, b"").body.decode()
 
     assert '<section class="card result error" tabindex="-1" autofocus>' in page
     assert "The run failed." in page
@@ -252,3 +256,25 @@ def test_error_box_includes_the_copy_button_and_full_message():
     assert "<pre>The request failed: &lt;invalid value&gt;\nPlease try again.</pre>" in html
     assert '<button type="button" class="copy" hidden>Copy</button>' in html
     assert '<span class="copy-status sr-only" role="status"></span>' in html
+
+
+@pytest.mark.parametrize("root", ["", "/tools"])
+def test_refreshing_a_quick_result_does_not_repeat_the_run(root):
+    calls = []
+
+    def save(number: int) -> int:
+        calls.append(number)
+        return number
+
+    with closing(web_app(save, root_path=root)) as web:
+        path = f"{root}/run/save"
+        rejected = web.handle_post(path, FORM, b"number=oops")
+        assert rejected.status == 200 and b'value="oops"' in rejected.body
+        response = web.handle_post(path, FORM, b"number=42")
+        assert response.status == 303
+        address = dict(response.headers)["Location"]
+        assert address.startswith(f"{root}/jobs/")
+        result = web.handle_get(address)
+        assert b"<pre>42</pre>" in result.body
+        assert web.handle_get(address).body == result.body
+        assert calls == [42]

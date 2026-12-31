@@ -326,8 +326,7 @@ class WebApp:
                 form.folder.holders = 1
                 form.discard()
 
-        if job.finished.wait(self.wait_seconds):
-            return self.finished_page(job)
+        job.finished.wait(self.wait_seconds)
         return redirect(f"{self.root}/jobs/{job.token}")
 
     def start_job(self, job: Job) -> Job:

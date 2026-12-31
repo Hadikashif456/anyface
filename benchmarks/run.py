@@ -84,6 +84,10 @@ def post(port: int, path: str, content_type: str, body: bytes) -> bytes:
     connection.request("POST", path, body, {"Content-Type": content_type})
     response = connection.getresponse()
     answer = response.read()
+    if response.status == 303:
+        connection.request("GET", response.headers["Location"])
+        response = connection.getresponse()
+        answer = response.read()
     connection.close()
     if response.status != 200:
         raise SystemExit(f"{path} answered {response.status}: {answer[:200]!r}")
@@ -97,7 +101,13 @@ def requests(rounds: int) -> dict[str, float]:
     form = b"name=a&size.width=3&size.height=600&tags=x%0Ay&mode=fast&ratio=1.0"
     results = {}
     for label, options, path, kind, body in (
-        ("one web form request, ms", {"web": True}, "/run/resize", "application/x-www-form-urlencoded", form),
+        (
+            "one web form run, ms",
+            {"web": True},
+            "/run/resize",
+            "application/x-www-form-urlencoded",
+            form,
+        ),
         ("one REST request, ms", {"api": True}, "/resize", "application/json", arguments),
     ):
         with quiet_serve(app, **options) as server:

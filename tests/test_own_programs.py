@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 import pytest
+from web_helpers import post_form
 
 from anyface import App, ConversionError
 from anyface.commands import cli_command
@@ -58,7 +59,7 @@ def test_a_failed_check_in_a_model_is_an_input_error_everywhere(body, message, c
     assert message in capsys.readouterr().err
     form = f"ratio.top={body['top']}&ratio.bottom={body['bottom']}".encode()
     with closing(WebApp([spec], "Tool")) as web:
-        page = web.handle_post("/run/share", "application/x-www-form-urlencoded", form)
+        page = post_form(web, "/run/share", "application/x-www-form-urlencoded", form)
     assert 'class="field-error"' in page.body.decode()
     assert message.replace("'", "&#x27;") in page.body.decode()
 
@@ -111,7 +112,7 @@ def test_an_optional_group_with_a_checkbox_can_stay_empty_in_the_web_form():
             (b"trim.colour=red&trim.shiny=on&pair.2=4", [Trim("red", True), (False, 4)]),
         ):
             web.jobs.clear()
-            web.handle_post("/run/paint", "application/x-www-form-urlencoded", form)
+            post_form(web, "/run/paint", "application/x-www-form-urlencoded", form)
             (job,) = web.jobs.values()
             assert job.run.result == expected
 
@@ -143,7 +144,7 @@ def test_spaces_in_the_lines_of_a_web_list_are_kept():
     _, spec = only_spec(rows)
     with closing(WebApp([spec], "Tool")) as web:
         form = b"maze=++%23%0D%0A+%23+%0D%0A%0D%0A+++&numbers=+1+%0D%0A++%0D%0A2"
-        web.handle_post("/run/rows", "application/x-www-form-urlencoded", form)
+        post_form(web, "/run/rows", "application/x-www-form-urlencoded", form)
         (job,) = web.jobs.values()
         assert job.run.result == [["  #", " # ", "   "], [1, 2]]
 
@@ -156,7 +157,7 @@ def test_inputs_that_clash_on_the_command_line_are_named_in_one_line():
     with pytest.raises(SystemExit, match=r"^anyface: paint\(\): two inputs would both use the option --no-color\."):
         app.run([], prog="tool")
     with closing(WebApp([spec], "Tool")) as web:
-        web.handle_post("/run/paint", "application/x-www-form-urlencoded", b"color=on")
+        post_form(web, "/run/paint", "application/x-www-form-urlencoded", b"color=on")
         (job,) = web.jobs.values()
         assert job.run.result is True
 
