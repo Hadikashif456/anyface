@@ -143,6 +143,54 @@
     });
   }
 
+  function localDateValue(input) {
+    var now = new Date();
+    function pad(value) { return String(value).padStart(2, "0"); }
+    var date = now.getFullYear() + "-" + pad(now.getMonth() + 1) + "-" + pad(now.getDate());
+    if (input.type === "date") return date;
+    return date + "T" + pad(now.getHours()) + ":" + pad(now.getMinutes()) + ":" + pad(now.getSeconds());
+  }
+
+  function isWithinDateLimits(input, value) {
+    var check = document.createElement("input");
+    check.type = input.type;
+    check.min = input.min;
+    check.max = input.max;
+    check.step = input.step;
+    check.value = value;
+    return !check.validity.rangeUnderflow && !check.validity.rangeOverflow;
+  }
+
+  function showTodayButtons() {
+    document.querySelectorAll("button[data-fill-today]").forEach(function (button) {
+      if (button.dataset.ready) return;
+      var input = button.parentNode.querySelector("input");
+      if (!input) {
+        button.remove();
+        return;
+      }
+
+      var value = localDateValue(input);
+      if (!isWithinDateLimits(input, value)) {
+        button.remove();
+        return;
+      }
+
+      button.dataset.ready = "true";
+      button.hidden = false;
+      button.addEventListener("click", function () {
+        var current = localDateValue(input);
+        if (!isWithinDateLimits(input, current)) {
+          button.remove();
+          return;
+        }
+        input.value = current;
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+        input.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+    });
+  }
+
   function showCopyButtons() {
     document.querySelectorAll(".output button.copy").forEach(function (button) {
       button.hidden = false;
@@ -186,6 +234,7 @@
     document.querySelector("main").replaceWith(next.querySelector("main"));
     showCopyButtons();
     showChecklistActions();
+    showTodayButtons();
     var result = document.querySelector(".result");
     if (result) {
       result.tabIndex = -1;
@@ -195,5 +244,6 @@
 
   showCopyButtons();
   showChecklistActions();
+  showTodayButtons();
   follow(0);
 })();
