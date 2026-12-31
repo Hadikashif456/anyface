@@ -5,6 +5,7 @@ from html import escape
 from pathlib import Path
 from typing import Any
 
+from anyface import Limits
 from anyface.cli import item_text
 from anyface.convert import choice_label
 from anyface.errors import ConversionError, Key
@@ -286,7 +287,17 @@ def render_control(param: Param, text: str, extra: str = "") -> str:
         return f'<input type="number"{step} {attributes}{placeholder} {value}>'
     if param.kind in INPUT_TYPES:
         step = "" if param.kind == "date" else ' step="any"'
-        return f'<input type="{INPUT_TYPES[param.kind]}"{step} {attributes} {value}>'
+        control = f'<input type="{INPUT_TYPES[param.kind]}"{step} {attributes} {value}>'
+        if param.kind not in ("date", "datetime"):
+            return control
+        label = escape(param.input.label or title_case(param.name))
+        action = "today's date" if param.kind == "date" else "the current date and time"
+        button_text = "Today" if param.kind == "date" else "Now"
+        button = (
+            f'<button type="button" class="today-button" data-fill-today '
+            f'aria-label="Set {label} to {action}" hidden>{button_text}</button>'
+        )
+        return f'<div class="date-control">{control}{button}</div>'
     if param.custom is not None and param.custom.html_input == "textarea":
         return f"<textarea {attributes}{placeholder}{required}>{escape(text)}</textarea>"
     kind = param.custom.html_input if param.custom is not None else "text"
