@@ -7,7 +7,7 @@ import json
 import re
 import sys
 from collections.abc import Callable, Sequence
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, time, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
@@ -25,6 +25,9 @@ ISO_DURATION = re.compile(
     r"^P(?:(?P<w>\d+(?:\.\d+)?)W)?(?:(?P<d>\d+(?:\.\d+)?)D)?"
     r"(?:T(?:(?P<h>\d+(?:\.\d+)?)H)?(?:(?P<m>\d+(?:\.\d+)?)M)?(?:(?P<s>\d+(?:\.\d+)?)S)?)?$"
 )
+TIMEZONE_OFFSET = re.compile(r"^(?:UTC)?(?P<sign>[+-])(?P<h>\d{1,2}):?(?P<m>[0-5]\d)(?::(?P<s>[0-5]\d))?$")
+EXPONENT = re.compile(r"[eE][+-]?([\d_]+)")
+MAX_EXPONENT = 1000
 MAX_SHOWN = 80
 
 
@@ -193,6 +196,82 @@ def to_uuid(value: Any) -> UUID:
         raise ValueError(f"{quoted(value)} is not a UUID") from None
 
 
+def to_fraction(value: Any) -> Any:
+    from fractions import Fraction
+
+    if isinstance(value, Fraction):
+        return value
+    if isinstance(value, bool) or not isinstance(value, (str, int, float)):
+        raise TypeError(f"expected a fraction, got {quoted(value)}")
+    text = str(value)
+    exponent = EXPONENT.search(text)
+    if exponent and int(exponent[1].replace("_", "")[:9] or 0) > MAX_EXPONENT:
+        raise ValueError(f"{quoted(value)} is too large or too small for a fraction")
+    try:
+        return Fraction(text)
+    except ZeroDivisionError:
+        raise ValueError(f"{quoted(value)} has a zero below the line") from None
+    except ValueError:
+        raise ValueError(f"{quoted(value)} is not a fraction such as 3/4") from None
+
+
+def to_complex(value: Any) -> complex:
+    if isinstance(value, bool) or not isinstance(value, (str, int, float, complex)):
+        raise TypeError(f"expected a complex number, got {quoted(value)}")
+    try:
+        return complex(value)
+    except (ValueError, OverflowError):
+        raise ValueError(f"{quoted(value)} is not a complex number such as 3+4j") from None
+
+
+def to_timezone(value: Any) -> timezone:
+    if isinstance(value, timezone):
+        return value
+    if not isinstance(value, str):
+        raise TypeError(f"expected a timezone offset, got {quoted(value)}")
+    text = value.strip().upper()
+    if text in ("Z", "UTC"):
+        return timezone.utc
+    match = TIMEZONE_OFFSET.match(text)
+    if match is None or int(match["h"]) > 23:
+        raise ValueError(f"{quoted(value)} is not a timezone offset such as +05:30")
+    offset = timedelta(hours=int(match["h"]), minutes=int(match["m"]), seconds=int(match["s"] or 0))
+    return timezone(-offset if match["sign"] == "-" else offset)
+
+
+def to_zone(value: Any) -> Any:
+    from zoneinfo import ZoneInfo, available_timezones
+
+    if isinstance(value, ZoneInfo):
+        return value
+    if not isinstance(value, str):
+        raise TypeError(f"expected the name of a time zone, got {quoted(value)}")
+    try:
+        return ZoneInfo(value)
+    except (ValueError, LookupError, OSError):
+        if not available_timezones():
+            raise ValueError("this computer has no time zone data; install it with: pip install tzdata") from None
+        raise ValueError(f"{quoted(value)} is not a time zone such as Asia/Kolkata") from None
+
+
+def ip_converter(class_name: str, words: str) -> Callable[[Any], Any]:
+    def convert(value: Any) -> Any:
+        import ipaddress
+
+        wanted = getattr(ipaddress, class_name)
+        if type(value) is wanted:
+            return value
+        if not isinstance(value, str):
+            raise TypeError(f"expected {words}, got {quoted(value)}")
+        try:
+            return wanted(value)
+        except ValueError as error:
+            reason = f" ({error})" if "host bits" in str(error) else ""
+            raise ValueError(f"{quoted(value)} is not {words}{reason}") from None
+
+    return convert
+
+
 def to_bytes(value: Any) -> bytes:
     if isinstance(value, (bytes, bytearray)):
         return bytes(value)
@@ -226,6 +305,14 @@ CONVERTERS: dict[str, Callable[[Any], Any]] = {
     "decimal": to_decimal,
     "uuid": to_uuid,
     "bytes": to_bytes,
+    "fraction": to_fraction,
+    "complex": to_complex,
+    "timezone": to_timezone,
+    "zone": to_zone,
+    "ipv4": ip_converter("IPv4Address", "an IPv4 address such as 192.0.2.1"),
+    "ipv6": ip_converter("IPv6Address", "an IPv6 address such as 2001:db8::1"),
+    "ipv4network": ip_converter("IPv4Network", "an IPv4 network such as 192.0.2.0/24"),
+    "ipv6network": ip_converter("IPv6Network", "an IPv6 network such as 2001:db8::/32"),
 }
 
 

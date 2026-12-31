@@ -179,8 +179,8 @@ def test_a_function_from_a_built_in_module_runs():
 
 def test_a_named_function_that_cannot_be_served_gives_one_clear_line(tmp_path):
     script = tmp_path / "tools.py"
-    script.write_text("def options(**given):\n    return given\n\ndef wave(sample: complex):\n    return sample\n")
+    script.write_text("def options(**given):\n    return given\n\ndef wave(sample: slice):\n    return sample\n")
     with pytest.raises(SystemExit, match=r"^anyface: can't use options\(\): .*\*\*given"):
         run_target([f"{script}:options"])
-    with pytest.raises(SystemExit, match=r"^anyface: can't use wave\(\): .*complex"):
+    with pytest.raises(SystemExit, match=r"^anyface: can't use wave\(\): .*slice"):
         run_target([f"{script}:wave", "1"])

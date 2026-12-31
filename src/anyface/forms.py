@@ -17,7 +17,17 @@ REQUIRED = "This field is required."
 LIST_HINT = "One item per line"
 DICT_HINT = "One key=value per line"
 INPUT_TYPES = {"date": "date", "time": "time", "datetime": "datetime-local"}
-TEXT_HINTS = {"timedelta": "PT1H30M, 1:30:00 or seconds"}
+TEXT_HINTS = {
+    "timedelta": "PT1H30M, 1:30:00 or seconds",
+    "fraction": "3/4",
+    "complex": "3+4j",
+    "timezone": "+05:30",
+    "zone": "Asia/Kolkata",
+    "ipv4": "192.0.2.1",
+    "ipv6": "2001:db8::1",
+    "ipv4network": "192.0.2.0/24",
+    "ipv6network": "2001:db8::/32",
+}
 
 
 @dataclass(frozen=True)

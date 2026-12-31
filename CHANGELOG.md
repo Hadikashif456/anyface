@@ -5,6 +5,8 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ## [Unreleased]
 
 ### Added
+- `Fraction`, `complex`, `timezone`, `ZoneInfo`, `bytearray` and the four address and network types from `ipaddress` work as parameters.
+- `deque`, `OrderedDict`, `defaultdict` and `Counter` work as parameters, and the function gets the type it asked for.
 - The web form shows a list of dataclasses, Pydantic models or named tuples as a table with a CSV download, like a list of dicts.
 - Download links in the web form say the size of the file.
 - Web addresses in text results and table cells of the web form are links that open in a new tab.
@@ -24,6 +26,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - Returned SVG, BMP and gzip bytes download as `result.svg`, `result.bmp` and `result.gz` instead of `result.bin`, and the web form shows the SVG and BMP as pictures.
 - Returned M4A, HEIC and AVIF bytes download as `result.m4a`, `result.heic` and `result.avif` instead of `result.bin`, and the web form shows the AVIF as a picture and plays the M4A.
 - A returned `io.BytesIO` is offered as a file like returned `bytes`, and a returned `io.StringIO` is shown as text like a returned `str`, in every interface.
+- A value that starts with a minus and a digit, such as `-3/4` or `-1+2j`, is no longer read as an option on the command line.
 - Errors for a wrong value on the command line name the option as it is typed, such as `--size-width`, instead of the Python parameter.
 
 ## [1.0.2] - 2026-12-28

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import re
 import sys
 from collections.abc import Iterator, Sequence
 from typing import Any
@@ -20,8 +21,10 @@ TEXT_FORMATS = {
     "datetime": "YYYY-MM-DDTHH:MM[:SS][Z or +HH:MM]",
     "time": "HH:MM[:SS]",
     "timedelta": "PT1H30M, 1:30:00 or seconds",
+    "timezone": "Z or +HH:MM",
 }
 METAVARS = {"bytes": "FILE", "model": "JSON", "dict": "JSON", "tuple": "JSON", "any": "JSON", "list": "JSON"}
+STARTS_WITH_MINUS = re.compile(r"^-\.?\d")
 SERVER_HINT = "Run with --web for a browser form, --api for a REST API or --mcp for an MCP server."
 
 
@@ -30,6 +33,10 @@ class ClashingOptions(ValueError):
 
 
 class Parser(argparse.ArgumentParser):
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self._negative_number_matcher = STARTS_WITH_MINUS
+
     def _print_message(self, message: str, file: Any = None) -> None:
         try:
             super()._print_message(message, file)

@@ -164,7 +164,7 @@ def test_unsupported_signatures_fail_early_with_a_clear_message():
     def star_kwargs(**values: int):
         pass
 
-    def unknown_type(value: complex):
+    def unknown_type(value: slice):
         pass
 
     with pytest.raises(UnsupportedTypeError, match="named parameters"):
