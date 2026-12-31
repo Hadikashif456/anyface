@@ -9,13 +9,14 @@ import zipfile
 from contextlib import closing
 from dataclasses import dataclass
 from fractions import Fraction
+from pathlib import Path
 
 import pytest
 
 from anyface import App, ConversionError
 from anyface.commands import cli_command
 from anyface.output import guess_suffix
-from anyface.results import file_block
+from anyface.results import file_block, result_parts
 from anyface.web import WebApp
 
 
@@ -209,6 +210,32 @@ def test_returned_avif_shows_as_picture_and_m4a_gets_a_player():
     assert '<img src="result.avif"' in file_block(b"picture", lambda result, name: link(result, "result.avif"))
     assert '<audio controls src="result.m4a">' in file_block(b"sound", lambda result, name: link(result, "result.m4a"))
     assert "<img" not in file_block(b"picture", lambda result, name: link(result, "result.heic"))
+
+
+def test_download_links_say_the_size_of_the_file_and_keep_its_name(tmp_path):
+    def link(result, name):
+        return "/download/1", name or (result.name if isinstance(result, Path) else "result.bin")
+
+    report = tmp_path / "report.pdf"
+    report.write_bytes(bytes(40 * 1024))
+    assert 'download="report.pdf">Download report.pdf (40 KB)</a>' in file_block(report, link)
+
+    contents = bytes(1_500_000)
+    read_to_the_end = io.BytesIO(contents)
+    read_to_the_end.seek(0, io.SEEK_END)
+    for result in (contents, bytearray(contents), io.BytesIO(contents), read_to_the_end):
+        assert 'download="result.bin">Download result.bin (1.4 MB)</a>' in file_block(result, link)
+    assert read_to_the_end.tell() == len(contents)
+
+    assert 'download="result.csv">Download CSV (9 B)</a>' in result_parts([{"a": 1}], link)
+
+
+@pytest.mark.parametrize(
+    ("size", "shown"),
+    [(0, "0 B"), (1023, "1023 B"), (1024, "1 KB"), (1536, "1.5 KB"), (1024**2 - 1, "1 MB"), (1024**2, "1 MB")],
+)
+def test_file_sizes_are_easy_to_read(size, shown):
+    assert f"({shown})</a>" in file_block(bytes(size), lambda result, name: ("/download/1", "result.bin"))
 
 
 def test_returned_svg_bmp_and_gzip_bytes_keep_their_extension():

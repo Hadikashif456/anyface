@@ -9,7 +9,7 @@ from html import escape
 from pathlib import Path
 from typing import Any
 
-from anyface.output import frame_rows, key_text, to_jsonable, to_text
+from anyface.output import buffer_contents, frame_rows, key_text, to_jsonable, to_text
 
 IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".bmp", ".avif"}
 AUDIO_SUFFIXES = {".wav", ".mp3", ".ogg", ".m4a", ".flac", ".aac"}
@@ -36,8 +36,10 @@ def result_parts(result: Any, link: Linker) -> str:
         return "".join(file_block(item, link) if is_file_result(item) else text_block(item) for item in result)
     rows = table_rows(result)
     if rows is not None:
-        address, name = link(table_csv(rows), "result.csv")
-        download = f'<p class="table-note"><a href="{escape(address)}" download="{escape(name)}">Download CSV</a></p>'
+        contents = table_csv(rows)
+        address, name = link(contents, "result.csv")
+        label = f"Download CSV ({size_text(len(contents))})"
+        download = f'<p class="table-note"><a href="{escape(address)}" download="{escape(name)}">{label}</a></p>'
         return f"{table_block(rows)}{download}<details><summary>JSON</summary>{text_block(rows)}</details>"
     return text_block(result)
 
@@ -54,7 +56,21 @@ def file_block(result: Path | bytes | io.BytesIO, link: Linker) -> str:
         preview = f'<video controls src="{href}"></video>'
     else:
         preview = ""
-    return f'<div class="file">{preview}<a href="{href}" download="{shown}">Download {shown}</a></div>'
+    size = size_text(file_size(result))
+    return f'<div class="file">{preview}<a href="{href}" download="{shown}">Download {shown} ({size})</a></div>'
+
+
+def file_size(result: Path | bytes | io.BytesIO) -> int:
+    return result.stat().st_size if isinstance(result, Path) else len(buffer_contents(result))
+
+
+def size_text(size: int) -> str:
+    amount = float(size)
+    for unit in ("B", "KB", "MB", "GB"):
+        if round(amount, 1) < 1024:
+            return f"{amount:.1f}".removesuffix(".0") + f" {unit}"
+        amount /= 1024
+    return f"{amount:.1f}".removesuffix(".0") + " TB"
 
 
 def table_rows(result: Any) -> list[dict[Any, Any]] | None:
