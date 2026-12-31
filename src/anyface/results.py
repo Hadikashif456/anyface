@@ -74,14 +74,18 @@ def csv_cell(value: Any) -> str:
     return json.dumps(plain, ensure_ascii=False)
 
 
-def table_csv(rows: list[dict[Any, Any]]) -> bytes:
+def table_delimited(rows: list[dict[Any, Any]], delimiter: str) -> str:
     keys = list(rows[0])
     output = io.StringIO(newline="")
-    writer = csv.writer(output)
+    writer = csv.writer(output, delimiter=delimiter)
     writer.writerow(csv_cell(key_text(key)) for key in keys)
     for row in rows:
         writer.writerow(csv_cell(row[key]) for key in keys)
-    return output.getvalue().encode("utf-8-sig")
+    return output.getvalue()
+
+
+def table_csv(rows: list[dict[Any, Any]]) -> bytes:
+    return table_delimited(rows, ",").encode("utf-8-sig")
 
 
 def table_block(rows: list[dict[Any, Any]]) -> str:
@@ -89,7 +93,8 @@ def table_block(rows: list[dict[Any, Any]]) -> str:
     numeric = {key for key in keys if all(is_number(row[key]) or row[key] is None for row in rows)}
     number_class = ' class="number"'
     head = "".join(f'<th scope="col"{number_class if key in numeric else ""}>{escape(str(key))}</th>' for key in keys)
-    body = "".join("<tr>" + "".join(table_cell(row[key]) for key in keys) + "</tr>" for row in rows[:MAX_TABLE_ROWS])
+    shown = rows[:MAX_TABLE_ROWS]
+    body = "".join("<tr>" + "".join(table_cell(row[key]) for key in keys) + "</tr>" for row in shown)
     note = ""
     if len(rows) > MAX_TABLE_ROWS:
         left_out = len(rows) - MAX_TABLE_ROWS
@@ -97,7 +102,8 @@ def table_block(rows: list[dict[Any, Any]]) -> str:
             f'<p class="table-note">Showing the first {MAX_TABLE_ROWS} of {len(rows)} rows; '
             f"{left_out} more are in the CSV and the JSON.</p>"
         )
-    return f'<div class="table-wrap"><table><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table></div>{note}'
+    table = f'<div class="table-wrap"><table><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table></div>{note}'
+    return output_block(table_delimited(shown, "\t"), table)
 
 
 def is_number(value: Any) -> bool:
@@ -114,15 +120,20 @@ def table_cell(value: Any) -> str:
     return f"<td>{escape(text)}</td>"
 
 
+def output_block(text: str, visible: str = "") -> str:
+    hidden = " hidden" if visible else ""
+    return (
+        f'<div class="output">{visible}<pre{hidden}>{escape(text)}</pre>'
+        '<button type="button" class="copy" hidden>Copy</button>'
+        '<span class="copy-status sr-only" role="status"></span></div>'
+    )
+
+
 def text_block(value: Any) -> str:
     text = to_text(value)
     if text is None:
         return "<p>Done.</p>"
-    return (
-        f'<div class="output"><pre>{escape(text)}</pre>'
-        '<button type="button" class="copy" hidden>Copy</button>'
-        '<span class="copy-status sr-only" role="status"></span></div>'
-    )
+    return output_block(text)
 
 
 def error_box(message: str) -> str:

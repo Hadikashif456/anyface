@@ -146,6 +146,29 @@ def test_web_csv_includes_all_rows_and_protects_spreadsheet_text():
         assert rows[-1] == ["last", "495"]
 
 
+def test_web_table_copy_uses_displayed_rows_as_spreadsheet_tsv():
+    app = App()
+
+    @app
+    def report() -> list[dict]:
+        first = {"=name": 'a\tb\n"c" </pre><b>', "value": None}
+        formulas = [{"value": -3, "=name": text} for text in ("=1", " +1", "-1", "@name")]
+        rest = [{"value": i, "=name": f"row-\r{i}"} for i in range(496)]
+        return [first, *formulas, *rest]
+
+    with closing(WebApp(list(app.specs.values()), "Tools")) as web:
+        page = web.handle_post("/run/report", "application/x-www-form-urlencoded", b"").body.decode()
+        assert "<b>" not in page
+        match = re.search(r'<pre hidden>(.*?)</pre><button type="button" class="copy" hidden>Copy</button>', page, re.S)
+        assert match
+        rows = list(csv.reader(io.StringIO(unescape(match[1]), newline=""), delimiter="\t"))
+        assert rows[0] == ["'=name", "value"]
+        assert rows[1] == ['a\tb\n"c" </pre><b>', ""]
+        assert rows[2:6] == [["'" + text, "-3"] for text in ("=1", " +1", "-1", "@name")]
+        assert rows[6:] == [[f"row-\r{i}", str(i)] for i in range(495)]
+        assert r"row-\r495" in page.split("<summary>JSON</summary>")[1]
+
+
 def test_cli_rejects_bad_values():
     with pytest.raises(SystemExit):
         make_app().run(["shout", "hi", "--times", "many"])

@@ -93,6 +93,7 @@
   });
 
   function selectText(pre) {
+    pre.hidden = false;
     var range = document.createRange();
     range.selectNodeContents(pre);
     var selection = window.getSelection();

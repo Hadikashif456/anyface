@@ -118,6 +118,7 @@ $head
   .result img, .result video, .result audio { max-width: 100%; border-radius: 6px; display: block; margin-bottom: 8px; }
   .result .file + .file, .result .file + .output, .result .output + .file { margin-top: 16px; }
   .output button.copy { margin-top: 8px; padding: 6px 14px; font-size: 13px; }
+  .table-wrap ~ pre { margin-top: 8px; max-height: 240px; overflow: auto; }
   .table-wrap { max-height: 480px; overflow: auto; border: 1px solid var(--line); border-radius: 6px; }
   table { border-collapse: collapse; width: 100%; font-size: 13px; }
   th, td { padding: 6px 10px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); }
@@ -159,7 +160,7 @@ $head
     }
     body { font-size: 12pt; }
     main { max-width: none; padding: 0; margin: 0; }
-    form, button, footer, .commands, .table-note a[download] { display: none; }
+    form, button, footer, .commands, .table-note a[download], .table-wrap ~ pre { display: none; }
     .result details { display: none; }
     .card { border: 0; border-radius: 0; padding: 0; margin-bottom: 16px; }
     .table-wrap { max-height: none; height: auto; overflow: visible; border: 0; border-radius: 0; }
