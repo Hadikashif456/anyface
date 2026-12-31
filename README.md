@@ -14,6 +14,7 @@
 [![][python-shield]][python-link]
 [![][deps-shield]][deps-link]
 [![][mcp-shield]][mcp-link]
+[![Listed in Awesome MCP Servers][mcp-list-shield]][mcp-list-link]
 
 </div>
 
@@ -585,6 +586,8 @@ anyface is [MIT][license-link] licensed. Copyright © 2026 Tejo Sridhar M V S.
 [deps-link]: https://github.com/Tejo0507/anyface/blob/main/pyproject.toml
 [mcp-shield]: https://img.shields.io/badge/MCP-supported-5865F2?style=flat-square
 [mcp-link]: https://modelcontextprotocol.io/
+[mcp-list-shield]: https://sagargupta.online/awesome-mcp-servers/badge.svg
+[mcp-list-link]: https://github.com/Sagargupta16/awesome-mcp-servers
 [license-link]: https://github.com/Tejo0507/anyface/blob/main/LICENSE
 [contributing-link]: https://github.com/Tejo0507/anyface/blob/main/CONTRIBUTING.md
 [security-link]: https://github.com/Tejo0507/anyface/blob/main/SECURITY.md
