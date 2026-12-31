@@ -316,11 +316,18 @@ class WebApp:
             values, errors = read_inputs(spec, fields, files, self.server_paths)
             if errors:
                 return self.form_page(spec, FormState(fields, errors, submitted=True))
-            job = self.start_job(Job(spec, fields, values, form.folder))
+            try:
+                job = self.start_job(Job(spec, fields, values, form.folder))
+            except TooManyRuns:
+                message = "The server is busy. Try again in a moment."
+                if files:
+                    message += " Choose your files again before retrying."
+                response = self.form_page(spec, FormState(fields, submitted=True), notice=message)
+                response.status = 503
+                response.headers += (("Retry-After", "1"),)
+                return response
         except FormError as error:
             return message_page(400, "Bad request", str(error))
-        except TooManyRuns as error:
-            return message_page(503, "Busy", str(error).capitalize())
         finally:
             if job is None:
                 form.folder.holders = 1
@@ -402,8 +409,11 @@ class WebApp:
             return ""
         return f'<div class="commands"><h3>Run it again</h3>{"".join(parts)}</div>'
 
-    def form_page(self, spec: FunctionSpec, state: FormState | None = None, result_html: str = "") -> Response:
+    def form_page(
+        self, spec: FunctionSpec, state: FormState | None = None, result_html: str = "", *, notice: str = ""
+    ) -> Response:
         back = back_header(self.root) if len(self.specs) > 1 else ""
+        alert = f'<p class="field-error" role="alert">{escape(notice)}</p>' if notice else ""
         description = f'<p class="description">{escape(spec.description)}</p>' if spec.description else ""
         examples = (
             f'<section class="examples"><h2>Examples</h2><pre>{escape(spec.examples)}</pre></section>'
@@ -415,7 +425,7 @@ class WebApp:
             f'<form class="card" method="post" action="{escape(self.root)}/run/{quote(spec.name)}"'
             f' enctype="multipart/form-data" data-max-bytes="{self.max_body}"'
             f' data-max-mb="{self.max_body / MEGABYTE:g}">'
-            f"{render_inputs(spec, state or FormState())}"
+            f"{render_inputs(spec, state or FormState())}{alert}"
             '<button type="submit" data-busy="Running...">Run</button>'
             '<span class="upload-status" role="status"></span>'
             f'<a class="clear-form" href="{escape(self.root)}/run/{quote(spec.name)}">Clear form</a></form>'

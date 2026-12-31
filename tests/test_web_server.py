@@ -160,6 +160,31 @@ def test_a_busy_or_slow_server_says_so():
         release.set()
 
 
+def test_busy_form_keeps_text_but_not_secrets_or_files():
+    release = threading.Event()
+
+    def save(file: bytes, title: str, key: Annotated[str, Input(secret=True)]):
+        release.wait(10)
+
+    kind, body = upload("note.txt", b"contents")
+    fields = (
+        b'--b\r\nContent-Disposition: form-data; name="title"\r\n\r\nA & B\r\n'
+        b'--b\r\nContent-Disposition: form-data; name="key"\r\n\r\nprivate-key\r\n'
+    )
+    with closing(web_app(save, runner=Runner(max_runs=1))) as web:
+        web.wait_seconds = 0
+        try:
+            assert web.handle_post("/run/save", kind, fields + body).status == 303
+            response = web.handle_post("/run/save", kind, fields + body)
+            page = response.body.decode()
+            assert response.status == 503 and dict(response.headers)["Retry-After"] == "1"
+            assert 'value="A &amp; B"' in page and "private-key" not in page
+            assert "Choose your files again" in page and "note.txt" not in page
+            assert page.index("server is busy") < page.index('type="submit"')
+        finally:
+            release.set()
+
+
 def test_login_cookie_is_secure_over_https_and_logout_clears_it():
     def ping():
         pass

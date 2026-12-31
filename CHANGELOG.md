@@ -31,6 +31,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ### Fixed
 - Cutting off CLI output, as in `tool.py | head -1`, no longer prints a `BrokenPipeError` traceback; the tool just stops.
 - The web form keeps a line break at the start of a result or of a text box.
+- When the server is busy, the web form keeps typed values except secrets and asks users to reselect uploaded files.
 - Reloading a quick web result shows the saved result without running the function again.
 - After a run, the web form moves to the result or the error instead of the first field.
 - Empty ZIP archives returned as bytes download as `result.zip` instead of `result.bin`.
