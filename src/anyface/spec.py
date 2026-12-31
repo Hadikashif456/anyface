@@ -61,6 +61,7 @@ class FunctionSpec:
     read_only: bool | None = None
     destructive: bool | None = None
     idempotent: bool | None = None
+    examples: str = ""
 
     @property
     def cli_name(self) -> str:
@@ -123,9 +124,11 @@ def build_spec(
         raise ValueError(f"{name}(): interfaces must name one or more of {', '.join(INTERFACES)}.")
     signature = inspect.signature(func)
     hints = type_hints(target, name, [*signature.parameters])
-    intro, docstring_help = parse_docstring(description or documentation(func, target))
+    intro, docstring_help, examples = parse_docstring(description or documentation(func, target))
     if description:
-        docstring_help = {**parse_docstring(documentation(func, target))[1], **docstring_help}
+        _, original_help, original_examples = parse_docstring(documentation(func, target))
+        docstring_help = {**original_help, **docstring_help}
+        examples = examples or original_examples
 
     params: list[Param] = []
     positional: list[str] = []
@@ -173,6 +176,7 @@ def build_spec(
         read_only=read_only,
         destructive=destructive,
         idempotent=idempotent,
+        examples=examples,
     )
 
 

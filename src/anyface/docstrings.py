@@ -30,13 +30,14 @@ SPHINX_PARAM = re.compile(
 SPHINX_FIELD = re.compile(r"^:\w+(?:\s+[^:]+)?:")
 
 
-def parse_docstring(doc: str | None) -> tuple[str, dict[str, str]]:
+def parse_docstring(doc: str | None) -> tuple[str, dict[str, str], str]:
     if not doc:
-        return "", {}
+        return "", {}, ""
 
     lines = inspect.cleandoc(doc).splitlines()
     intro: list[str] = []
     help_by_name: dict[str, str] = {}
+    examples: list[str] = []
     section: str | None = None
     numpy_style = False
     entry_indent: int | None = None
@@ -66,6 +67,9 @@ def parse_docstring(doc: str | None) -> tuple[str, dict[str, str]]:
         if section is None:
             intro.append(line)
             continue
+        if section == "examples":
+            examples.append(line)
+            continue
         if section not in PARAM_SECTIONS or not stripped or set(stripped) == {"-"}:
             continue
 
@@ -79,4 +83,4 @@ def parse_docstring(doc: str | None) -> tuple[str, dict[str, str]]:
         elif current:
             help_by_name[current] = f"{help_by_name[current]} {stripped}".strip()
 
-    return "\n".join(intro).strip(), help_by_name
+    return "\n".join(intro).strip(), help_by_name, "\n".join(examples).strip("\n")
