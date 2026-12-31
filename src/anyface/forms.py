@@ -5,7 +5,6 @@ from html import escape
 from pathlib import Path
 from typing import Any
 
-from anyface import Limits
 from anyface.cli import item_text
 from anyface.convert import choice_label
 from anyface.errors import ConversionError, Key
