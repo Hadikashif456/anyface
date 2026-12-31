@@ -50,7 +50,7 @@ def file_block(result: Path | bytes | io.BytesIO, link: Linker) -> str:
     href, shown = escape(address), escape(name)
     suffix = Path(name).suffix.lower()
     if suffix in IMAGE_SUFFIXES:
-        preview = f'<img src="{href}" alt="{shown}">'
+        preview = f'<img src="{href}" alt="{shown}"><p class="file-dimensions" hidden></p>'
     elif suffix in AUDIO_SUFFIXES:
         preview = f'<audio controls src="{href}"></audio>'
     elif suffix in VIDEO_SUFFIXES:
