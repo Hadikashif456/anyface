@@ -207,7 +207,7 @@ def render_field(param: Param, label: str, state: FormState) -> str:
     extra += ' aria-invalid="true"' if error else ""
 
     if is_checklist(param):
-        control = render_checklist(param, state, param.name == state.focus)
+        control = render_checklist(param, state, param.name == state.focus, label)
         return (
             f'<div class="field" role="group" aria-labelledby="{name}-label"{extra}>'
             f'<span class="field-label" id="{name}-label">{label}{marker}</span>{help_html}{control}{error_html}</div>'
@@ -221,7 +221,7 @@ def render_field(param: Param, label: str, state: FormState) -> str:
     return f'<div class="field"><label for="{name}">{label}{marker}</label>{help_html}{control}{error_html}</div>'
 
 
-def render_checklist(param: Param, state: FormState, focused: bool) -> str:
+def render_checklist(param: Param, state: FormState, focused: bool, field_label: str) -> str:
     if state.submitted:
         selected = set(state.fields.get(param.name, []))
     elif isinstance(param.default, CONTAINERS):
@@ -236,6 +236,13 @@ def render_checklist(param: Param, state: FormState, focused: bool) -> str:
         boxes.append(
             f'<label class="choice" for="{box_id}"><input type="checkbox" id="{box_id}" name="{name}" '
             f'value="{escape(label)}"{attributes}> {escape(label)}</label>'
+        )
+    if len(boxes) >= 5:
+        boxes.insert(
+            0,
+            '<div class="checklist-actions" hidden>'
+            f'<button type="button" data-checklist="all" aria-label="Select all {field_label}">All</button> '
+            f'<button type="button" data-checklist="none" aria-label="Select none {field_label}">None</button></div>',
         )
     return "".join(boxes)
 
