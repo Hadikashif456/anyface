@@ -8,6 +8,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - Web result tables have a Copy button that copies the displayed rows as tab-separated values for spreadsheets.
 - Download all web table rows as an Excel-compatible CSV, including rows beyond the preview.
 - `--completion fish` prints a completion script for the fish shell.
+- The web form has a Clear form link that brings back the default values.
 - The web form plays returned audio and video files, and its downloads answer `Range` requests, so the player can jump ahead.
 - Files can be dropped on the web form. The field that will take them is highlighted, and a file dropped anywhere else no longer replaces the page.
 - Result pages print with a white background, dark text and multi-page tables with repeated column headings.

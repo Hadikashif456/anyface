@@ -216,6 +216,19 @@ def test_web_form_runs_function_and_shows_errors():
         spaced = web.handle_post("/run/shout", "application/x-www-form-urlencoded", b"text=+a++b+&case=lower")
         assert "<pre> a  b </pre>" in spaced.body.decode()
 
+        assert 'href="/run/shout">Clear form</a>' in result.body.decode()
+        cleared = web.handle_get("/run/shout").body.decode()
+        assert 'name="text"' in cleared
+        assert 'value="hey"' not in cleared
+
+        assert 'href="/run/shout">Clear form</a>' in missing.body.decode()
+        cleared = web.handle_get("/run/shout").body.decode()
+        assert 'value="hey"' not in cleared
+
+        assert 'value="1"' in cleared
+        assert "<option selected>upper</option>" in cleared
+        assert "checked" not in cleared
+
 
 def test_web_form_links_description_and_error_to_controls():
     app = App()
@@ -543,6 +556,7 @@ def test_root_path_prefixes_every_link_and_redirect(capsys):
         # A proxy that passes the prefix on reaches the same pages as one that strips it.
         form = web.handle_get("/tools/run/shout").body.decode()
         assert 'action="/tools/run/shout"' in form and 'href="/tools/">' in form
+        assert 'href="/tools/run/shout">Clear form</a>' in form
         assert 'href="/tools/">' in web.handle_get("/missing").body.decode()
 
         client = TestClient(

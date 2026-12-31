@@ -402,7 +402,8 @@ class WebApp:
             f'<form class="card" method="post" action="{escape(self.root)}/run/{quote(spec.name)}"'
             ' enctype="multipart/form-data">'
             f"{render_inputs(spec, state or FormState())}"
-            '<button type="submit" data-busy="Running...">Run</button></form>'
+            '<button type="submit" data-busy="Running...">Run</button>'
+            f'<a class="clear-form" href="{escape(self.root)}/run/{quote(spec.name)}">Clear form</a></form>'
             f"{result_html}<script>{PAGE_SCRIPT}</script>"
         )
         return self.page(title_case(spec.name), body)
