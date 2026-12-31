@@ -195,7 +195,11 @@ def test_web_form_shows_rows_of_dicts_and_dataframes_as_tables():
         page = web.handle_post("/run/customers", "application/x-www-form-urlencoded", b"count=2").body.decode()
         assert '<th scope="col">name</th><th scope="col" class="number">spent</th>' in page
         assert '<td>&lt;b&gt;1&lt;/b&gt;</td><td class="number">1.5</td><td>[&quot;new&quot;]</td><td></td>' in page
+        assert '<p class="table-note">2 rows.</p>' in page
         assert "<details><summary>JSON</summary>" in page and "<b>" not in page
+
+        single = web.handle_post("/run/customers", "application/x-www-form-urlencoded", b"count=1").body.decode()
+        assert '<p class="table-note">1 row.</p>' in single
 
         long = web.handle_post("/run/customers", "application/x-www-form-urlencoded", b"count=501").body.decode()
         assert (
