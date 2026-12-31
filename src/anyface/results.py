@@ -195,4 +195,4 @@ def text_block(value: Any) -> str:
 
 
 def error_box(message: str) -> str:
-    return f'<section class="card result error"><h2>Error</h2><pre>{escape(message)}</pre></section>'
+    return f'<section class="card result error"><h2>Error</h2>{output_block(message)}</section>'
