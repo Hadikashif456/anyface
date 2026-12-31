@@ -15,6 +15,7 @@ import pytest
 from anyface import App, ConversionError
 from anyface.commands import cli_command
 from anyface.output import guess_suffix
+from anyface.results import file_block
 from anyface.web import WebApp
 
 
