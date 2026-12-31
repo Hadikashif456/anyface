@@ -5,6 +5,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ## [Unreleased]
 
 ### Added
+- The web form shows a list of dataclasses, Pydantic models or named tuples as a table with a CSV download, like a list of dicts.
 - Download links in the web form say the size of the file.
 - Web addresses in text results and table cells of the web form are links that open in a new tab.
 - Web form checkbox lists with five or more choices have All and None buttons.

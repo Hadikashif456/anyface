@@ -10,6 +10,7 @@ from contextlib import closing
 from dataclasses import dataclass
 from fractions import Fraction
 from pathlib import Path
+from typing import NamedTuple
 
 import pytest
 
@@ -236,6 +237,65 @@ def test_download_links_say_the_size_of_the_file_and_keep_its_name(tmp_path):
 )
 def test_file_sizes_are_easy_to_read(size, shown):
     assert f"({shown})</a>" in file_block(bytes(size), lambda result, name: ("/download/1", "result.bin"))
+
+
+@dataclass
+class City:
+    name: str
+    people: int
+
+
+class Town(NamedTuple):
+    name: str
+    people: int
+
+
+class Pair(NamedTuple):
+    first: object
+    second: object
+
+
+def city_model(name: str, people: int):
+    model = pytest.importorskip("pydantic").create_model("CityModel", name=(str, ...), people=(int, ...))
+    return model(name=name, people=people)
+
+
+def named_link(result, name):
+    return "/download/1", name or "result.bin"
+
+
+@pytest.mark.parametrize("make", [City, Town, city_model])
+def test_a_list_of_objects_with_fields_shows_as_a_table_with_a_csv(make):
+    offered = []
+
+    def link(result, name):
+        offered.append(result)
+        return named_link(result, name)
+
+    shown = result_parts([make("<Oslo>", 700_000), make("Lima", 10_000_000)], link)
+    assert '<th scope="col">name</th><th scope="col" class="number">people</th>' in shown
+    assert '<td>&lt;Oslo&gt;</td><td class="number">700000</td>' in shown
+    assert 'download="result.csv">Download CSV' in shown
+    assert offered == [b"\xef\xbb\xbfname,people\r\n<Oslo>,700000\r\nLima,10000000\r\n"]
+
+
+def test_a_list_of_objects_and_a_file_still_shows_the_file():
+    shown = result_parts([City("Oslo", 700_000), b"contents"], named_link)
+    assert 'download="result.bin"' in shown and "<table>" not in shown
+
+
+@pytest.mark.parametrize(
+    "result",
+    [
+        City("Oslo", 700_000),
+        Pair(City("Oslo", 700_000), City("Lima", 10_000_000)),
+        [City("Oslo", 700_000), Ratio(1, 2)],
+        [City("Oslo", 700_000), "Lima"],
+        [City, City],
+    ],
+)
+def test_objects_that_are_not_rows_stay_as_text(result):
+    assert "<table>" not in result_parts(result, named_link)
 
 
 def test_returned_svg_bmp_and_gzip_bytes_keep_their_extension():

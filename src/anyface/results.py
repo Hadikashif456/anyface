@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import csv
+import dataclasses
 import io
 import json
 import re
@@ -76,12 +77,23 @@ def size_text(size: int) -> str:
 def table_rows(result: Any) -> list[dict[Any, Any]] | None:
     rows = frame_rows(result)
     rows = result if rows is None else rows
-    if not isinstance(rows, (list, tuple)) or not rows or not all(isinstance(row, dict) for row in rows):
+    if not isinstance(rows, (list, tuple)) or has_fields(rows):
+        return None
+    rows = [to_jsonable(row) if has_fields(row) else row for row in rows]
+    if not rows or not all(isinstance(row, dict) for row in rows):
         return None
     keys = list(rows[0])
     if not keys or any(set(row) != set(keys) for row in rows):
         return None
-    return list(rows)
+    return rows
+
+
+def has_fields(value: Any) -> bool:
+    return not isinstance(value, type) and (
+        dataclasses.is_dataclass(value)
+        or hasattr(value, "model_dump")
+        or (isinstance(value, tuple) and hasattr(value, "_asdict"))
+    )
 
 
 def csv_cell(value: Any) -> str:

@@ -163,7 +163,7 @@ Under each result, the web form shows the same call as a command line, and as a 
 
 `--timeout SECONDS`, `--max-runs N` and `--max-upload-mb MB` limit how long a function may take, how many run at once and how large a request may be. The [command line page](https://tejo0507.github.io/anyface/cli/#server-options) lists every option.
 
-A result that is a list of dicts with the same keys, or a pandas DataFrame, is shown in the web form as a table with one column per key, and the JSON stays one click away under it. Tables show the first 500 rows.
+A result that is a list of dicts with the same keys, a list of dataclasses, Pydantic models or named tuples with the same fields, or a pandas DataFrame, is shown in the web form as a table with one column per key, and the JSON stays one click away under it. Tables show the first 500 rows.
 
 Add `--reload` to `--web`, `--api` or both while you are building a tool. The server restarts on the same host, port and token whenever the script, or a `.py` file next to it, is saved. A save with a syntax error prints the error and waits for the next save instead of exiting. `--reload` does not work with `--mcp`, because MCP clients start and restart a stdio server themselves.
 
