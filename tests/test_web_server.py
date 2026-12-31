@@ -10,6 +10,7 @@ import pytest
 
 from anyface import App, Input, Progress
 from anyface.execution import Runner
+from anyface.results import error_box
 from anyface.web import MAX_JOBS, WebApp
 
 FORM = "application/x-www-form-urlencoded"
@@ -214,3 +215,13 @@ def test_progress_text_is_escaped_on_the_live_page():
         address = dict(web.handle_post("/run/crunch", FORM, b"").headers)["Location"]
         assert "<script>alert(1)" not in web.handle_get(address).body.decode()
         release.set()
+
+
+def test_error_box_includes_the_copy_button_and_full_message():
+    message = "The request failed: <invalid value>\nPlease try again."
+    html = error_box(message)
+
+    assert '<section class="card result error"><h2>Error</h2><div class="output">' in html
+    assert "<pre>The request failed: &lt;invalid value&gt;\nPlease try again.</pre>" in html
+    assert '<button type="button" class="copy" hidden>Copy</button>' in html
+    assert '<span class="copy-status sr-only" role="status"></span>' in html
