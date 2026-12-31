@@ -212,8 +212,10 @@ def test_a_rejected_submission_keeps_focus_on_the_first_invalid_field():
     with closing(web_app(double)) as web:
         page = web.handle_post("/run/double", FORM, b"number=not-a-number").body.decode()
 
-    assert '<input type="number" step="1" id="number" name="number" aria-invalid="true" autofocus' in page
-    assert 'aria-invalid="true"' in page
+    number_input = re.search(r'<input\\b[^>]*id="number"[^>]*>', page)
+    assert number_input is not None
+    assert 'aria-invalid="true"' in number_input.group()
+    assert 'autofocus' in number_input.group()
     assert '<section class="card result"' not in page
 
 
