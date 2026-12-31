@@ -202,6 +202,15 @@ def test_returned_sound_and_video_bytes_keep_their_extension(content, suffix):
     assert guess_suffix(content) == suffix
 
 
+def test_returned_avif_shows_as_picture_and_m4a_gets_a_player():
+    def link(result, name):
+        return name, name
+
+    assert '<img src="result.avif"' in file_block(b"picture", lambda result, name: link(result, "result.avif"))
+    assert '<audio controls src="result.m4a">' in file_block(b"sound", lambda result, name: link(result, "result.m4a"))
+    assert "<img" not in file_block(b"picture", lambda result, name: link(result, "result.heic"))
+
+
 def test_returned_svg_bmp_and_gzip_bytes_keep_their_extension():
     bmp = b"BM" + struct.pack("<IHHI", 58, 0, 0, 54) + struct.pack("<IiiHH", 40, 1, 1, 1, 24)
     bmp += bytes(24) + b"\x00\x00\xff\x00"
