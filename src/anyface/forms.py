@@ -258,6 +258,10 @@ def render_checklist(param: Param, state: FormState, focused: bool, field_label:
     return "".join(boxes)
 
 
+def textarea_body(text: str) -> str:
+    return ("\n" if text.startswith(("\n", "\r")) else "") + escape(text)
+
+
 def render_control(param: Param, text: str, extra: str = "") -> str:
     name = escape(param.name)
     attributes = f'id="{name}" name="{name}"{extra}'
@@ -275,7 +279,7 @@ def render_control(param: Param, text: str, extra: str = "") -> str:
         usual = json_hint(param) if takes_json(param) else LIST_HINT if param.kind == "list" else DICT_HINT
         hint = param.input.placeholder or usual
         css = ' class="code"' if takes_json(param) else ""
-        return f'<textarea {attributes} placeholder="{escape(hint)}"{css}{required}>{escape(text)}</textarea>'
+        return f'<textarea {attributes} placeholder="{escape(hint)}"{css}{required}>{textarea_body(text)}</textarea>'
 
     limits = limit_attributes(param)
     value = f'value="{escape(text)}"{limits}{required}'
@@ -283,7 +287,7 @@ def render_control(param: Param, text: str, extra: str = "") -> str:
     if param.is_secret:
         return f'<input type="password" {attributes}{placeholder} autocomplete="off"{limits}{required}>'
     if param.kind == "str" and param.input.multiline:
-        return f"<textarea {attributes}{placeholder}{limits}{required}>{escape(text)}</textarea>"
+        return f"<textarea {attributes}{placeholder}{limits}{required}>{textarea_body(text)}</textarea>"
     if param.kind in ("int", "float"):
         step = "" if limits and " step=" in limits else ' step="1"' if param.kind == "int" else ' step="any"'
         return f'<input type="number"{step} {attributes}{placeholder} {value}>'
@@ -301,7 +305,7 @@ def render_control(param: Param, text: str, extra: str = "") -> str:
         )
         return f'<div class="date-control">{control}{button}</div>'
     if param.custom is not None and param.custom.html_input == "textarea":
-        return f"<textarea {attributes}{placeholder}{required}>{escape(text)}</textarea>"
+        return f"<textarea {attributes}{placeholder}{required}>{textarea_body(text)}</textarea>"
     kind = param.custom.html_input if param.custom is not None else "text"
     hint = TEXT_HINTS.get(param.kind) or (param.words().capitalize() if param.kind == "union" else "")
     placeholder = placeholder or (f' placeholder="{escape(hint)}"' if hint else "")

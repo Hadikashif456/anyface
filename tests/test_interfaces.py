@@ -12,8 +12,9 @@ from typing import Annotated, Literal
 import pytest
 from web_helpers import post_form
 
-from anyface import App, Limits
-from anyface.results import file_block, text_block
+from anyface import App, Limits, register_type
+from anyface.forms import FormState, render_inputs
+from anyface.results import file_block, output_block, text_block
 from anyface.web import WebApp
 
 
@@ -317,6 +318,65 @@ def test_a_web_address_ends_before_the_punctuation_around_it(text: str, address:
 )
 def test_other_text_is_not_a_link(text: str):
     assert "<a " not in text_block(text)
+
+
+@pytest.mark.parametrize(
+    ("text", "lead"),
+    [("plain", ""), ("\none", "\n"), ("\n\ntwo", "\n"), ("\r\nthree", "\n")],
+)
+def test_output_block_keeps_a_leading_line_break(text: str, lead: str):
+    assert f"<pre>{lead}{escape(text)}</pre>" in text_block(text)
+    assert f"<pre hidden>{lead}{escape(text)}</pre>" in output_block(text, visible="<table></table>")
+
+
+def test_a_leading_line_break_still_links_the_addresses_after_it():
+    linked = text_block("\nhttps://example.com/x")
+    assert '<pre>\n\n<a href="https://example.com/x"' in linked
+    assert "</a></pre>" in linked
+
+
+@pytest.mark.parametrize(
+    ("value", "lead"),
+    [("a\nb", ""), ("\na\nb", "\n"), ("\n\na\nb", "\n"), ("\r\na\r\nb", "\n")],
+)
+def test_textarea_form_value_keeps_a_leading_line_break(value: str, lead: str):
+    app = App()
+
+    @app
+    def pick(items: list[str]) -> int:
+        return len(items)
+
+    html = render_inputs(app.specs["pick"], FormState(fields={"items": [value]}))
+    assert f">{lead}{escape(value)}</textarea>" in html
+
+
+def test_custom_textarea_keeps_a_leading_line_break(monkeypatch):
+    from anyface.registry import CUSTOM_TYPES
+
+    class Swatch:
+        def __init__(self, value: str) -> None:
+            self.value = value
+
+    def parse(text: str) -> Swatch:
+        return Swatch(text)
+
+    def fmt(value: Swatch) -> str:
+        return value.value
+
+    monkeypatch.setattr("anyface.registry.CUSTOM_TYPES", CUSTOM_TYPES)
+    register_type(Swatch, parse=parse, format=fmt, html_input="textarea")
+    try:
+        app = App()
+
+        @app
+        def paint(swatch: Swatch) -> str:
+            return swatch.value
+
+        spec = app.specs["paint"]
+        assert ">\n\nred</textarea>" in render_inputs(spec, FormState(fields={"swatch": ["\nred"]}))
+        assert ">\n\n\nblue</textarea>" in render_inputs(spec, FormState(fields={"swatch": ["\n\nblue"]}))
+    finally:
+        CUSTOM_TYPES.pop(Swatch, None)
 
 
 def test_cli_rejects_bad_values():

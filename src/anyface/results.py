@@ -187,7 +187,8 @@ def without_closing_punctuation(address: str) -> str:
 
 
 def output_block(text: str, visible: str = "") -> str:
-    pre = f"<pre hidden>{escape(text)}</pre>" if visible else f"<pre>{linked_text(text)}</pre>"
+    lead = "\n" if text.startswith(("\n", "\r")) else ""
+    pre = f"<pre hidden>{lead}{escape(text)}</pre>" if visible else f"<pre>{lead}{linked_text(text)}</pre>"
     return (
         f'<div class="output">{visible}{pre}'
         '<button type="button" class="copy" hidden>Copy</button>'

@@ -29,6 +29,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - `docs/cli.md` lists the exit codes of the command line.
 
 ### Fixed
+- The web form keeps a line break at the start of a result or of a text box.
 - Reloading a quick web result shows the saved result without running the function again.
 - After a run, the web form moves to the result or the error instead of the first field.
 - Empty ZIP archives returned as bytes download as `result.zip` instead of `result.bin`.
