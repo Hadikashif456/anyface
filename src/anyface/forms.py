@@ -265,7 +265,10 @@ def render_control(param: Param, text: str, extra: str = "") -> str:
 
     if param.takes_files:
         multiple = " multiple" if param.kind == "list" else ""
-        return f'<input type="file" {attributes}{multiple}{required}>'
+        return (
+            f'<input type="file" {attributes}{multiple}{required}>'
+            '<span class="field-error upload-warning" role="alert"></span>'
+        )
     if param.kind in ("choice", "bool"):
         return render_select(param, text, attributes, required)
     if takes_json(param) or param.kind in ("list", "dict"):

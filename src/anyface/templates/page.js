@@ -58,8 +58,22 @@
   }
 
   document.addEventListener("change", function (event) {
-    var note = event.target.type === "file" && event.target.parentNode.querySelector(".drop-note");
+    var input = event.target;
+    if (input.type !== "file" || !input.form) return;
+    var note = input.parentNode.querySelector(".drop-note");
     if (note) note.remove();
+    var form = input.form;
+    var total = 0;
+    form.querySelectorAll('input[type="file"]').forEach(function (field) {
+      Array.from(field.files).forEach(function (file) { total += file.size; });
+      field.setCustomValidity("");
+      field.parentNode.querySelector(".upload-warning").textContent = "";
+    });
+    if (total > Number(form.dataset.maxBytes)) {
+      var message = "Selected files exceed the " + form.dataset.maxMb + " MB request limit.";
+      input.setCustomValidity(message);
+      input.parentNode.querySelector(".upload-warning").textContent = message;
+    }
   });
 
   document.addEventListener("dragover", function (event) {
@@ -197,6 +211,24 @@
     });
   }
 
+  function showImageDimensions() {
+    document.querySelectorAll(".result .file img").forEach(function (image) {
+      var note = image.parentNode.querySelector(".file-dimensions");
+      if (!note) return;
+
+      function update() {
+        var width = image.naturalWidth;
+        var height = image.naturalHeight;
+        if (!width || !height) return;
+        note.textContent = width + " x " + height + " px";
+        note.hidden = false;
+      }
+
+      image.addEventListener("load", update);
+      if (image.complete) update();
+    });
+  }
+
   function follow(failures) {
     if (!document.querySelector("[data-live]")) return;
     setTimeout(function () {
@@ -235,6 +267,7 @@
     showCopyButtons();
     showChecklistActions();
     showTodayButtons();
+    showImageDimensions();
     var result = document.querySelector(".result");
     if (result) {
       result.tabIndex = -1;
@@ -245,5 +278,6 @@
   showCopyButtons();
   showChecklistActions();
   showTodayButtons();
+  showImageDimensions();
   follow(0);
 })();
