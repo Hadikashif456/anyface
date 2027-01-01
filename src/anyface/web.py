@@ -47,7 +47,7 @@ from anyface.security import (
 from anyface.server import RunningServer, port_error
 from anyface.shell import uses_powershell
 from anyface.spec import FunctionSpec
-from anyface.uploads import Fields, Files, Folder, FormError, FormReader
+from anyface.uploads import Fields, Files, Folder, FormError, FormReader, safe_filename
 
 __all__ = ["WebApp", "check_port_free", "display_host", "local_url", "serve_web", "start_web"]
 
@@ -67,6 +67,7 @@ DISCARD_SECONDS = 20
 SILENCE_SECONDS = 2
 CHUNK_BYTES = 64 * 1024
 SOCKET_TIMEOUT_SECONDS = 60
+RUN_COOKIE = "anyface_runs"
 SESSION_COOKIE = "anyface_session"
 OPEN_PATHS = {"/login", "/logout", "/favicon.ico", "/health"}
 
@@ -163,7 +164,11 @@ class PostedForm:
 
 
 class Job:
-    def __init__(self, spec: FunctionSpec, fields: Fields, values: dict[str, Any], folder: Folder) -> None:
+    def __init__(
+        self, spec: FunctionSpec, fields: Fields, values: dict[str, Any], folder: Folder, browser: str
+    ) -> None:
+        self.browser = browser
+        self.started_at = time.strftime("%Y-%m-%d %H:%M:%S UTC", time.gmtime())
         self.token = secrets.token_urlsafe(16)
         self.spec = spec
         self.fields = fields
@@ -174,6 +179,11 @@ class Job:
         self.finished = self.run.finished
         self.downloads: list[str] = []
         self.result_html: str | None = None
+
+
+def download_name(name: str, suffix: str) -> str:
+    safe = safe_filename(name)
+    return safe if Path(safe).suffix or suffix == ".bin" else safe + suffix
 
 
 class WebApp:
@@ -205,7 +215,7 @@ class WebApp:
         self.server_paths = allow_server_paths or is_local(bind_host)
         self.runner = runner or Runner()
         self.max_body = max_body
-        self.downloads: dict[str, Path] = {}
+        self.downloads: dict[str, tuple[Path, str]] = {}
         self.jobs: dict[str, Job] = {}
         self.jobs_lock = threading.Lock()
         self.wait_seconds = QUICK_RUN_SECONDS
@@ -254,29 +264,47 @@ class WebApp:
         given = (fields.get("token") or [""])[0]
         if not tokens_match(given.strip(), self.token):
             return login_page("That token is not right.", status=401, root=self.root)
-        return redirect(self.root + "/", (self.session_cookie(self.session or "", secure),))
+        return redirect(self.root + "/", (self.cookie(SESSION_COOKIE, self.session or "", secure),))
 
     def log_out(self, secure: bool) -> Response:
-        return redirect(self.root + "/login", (self.session_cookie("", secure, "; Max-Age=0"),))
+        cookies = tuple(self.cookie(name, "", secure, "; Max-Age=0") for name in (RUN_COOKIE, SESSION_COOKIE))
+        return redirect(self.root + "/login", cookies)
 
-    def session_cookie(self, value: str, secure: bool, extra: str = "") -> tuple[str, str]:
+    def cookie(self, name: str, value: str, secure: bool, extra: str = "") -> tuple[str, str]:
         flags = "HttpOnly; SameSite=Strict" + ("; Secure" if secure else "")
-        return "Set-Cookie", f"{SESSION_COOKIE}={value}; {flags}; Path={self.root or '/'}{extra}"
+        return "Set-Cookie", f"{name}={value}; {flags}; Path={self.root or '/'}{extra}"
 
-    def handle_get(self, path: str) -> Response:
+    def browser_id(self, cookies: str) -> str | None:
+        if not cookies:
+            return None
+        try:
+            cookie = SimpleCookie(cookies).get(RUN_COOKIE)
+        except CookieError:
+            return None
+        if cookie:
+            with self.jobs_lock:
+                if any(job.browser == cookie.value for job in self.jobs.values()):
+                    return cookie.value
+        return None
+
+    def handle_get(self, path: str, cookies: str = "") -> Response:
         path = self.local_path(path)
         if path == "/health":
             return Response(200, b'{"status": "ok"}', content_type="application/json")
         if path == "/login":
             return login_page(root=self.root) if self.token else redirect(self.root + "/")
         if path == "/":
-            return self.index_page() if len(self.specs) > 1 else self.form_page(next(iter(self.specs.values())))
+            return (
+                self.index_page()
+                if len(self.specs) > 1
+                else self.form_page(next(iter(self.specs.values())), browser=self.browser_id(cookies))
+            )
         if path.startswith("/run/") and path[5:] in self.specs:
-            return self.form_page(self.specs[path[5:]])
+            return self.form_page(self.specs[path[5:]], browser=self.browser_id(cookies))
         if path.startswith("/download/"):
             return self.download(path[10:])
         if path.startswith("/jobs/"):
-            return self.job_page(path[6:])
+            return self.job_page(path[6:], self.browser_id(cookies))
         if path == "/favicon.ico":
             return Response(204, b"")
         return not_found(self.root)
@@ -291,12 +319,14 @@ class WebApp:
     def open_form(self, content_type: str) -> PostedForm:
         return PostedForm(content_type, self.upload_dir)
 
-    def handle_post(self, path: str, content_type: str, body: bytes, secure: bool = False) -> Response:
+    def handle_post(
+        self, path: str, content_type: str, body: bytes, secure: bool = False, cookies: str = ""
+    ) -> Response:
         form = self.open_form(content_type)
         form.feed(body)
-        return self.submit(path, form, secure)
+        return self.submit(path, form, secure, cookies)
 
-    def submit(self, path: str, form: PostedForm, secure: bool = False) -> Response:
+    def submit(self, path: str, form: PostedForm, secure: bool = False, cookies: str = "") -> Response:
         path = self.local_path(path)
         job: Job | None = None
         try:
@@ -308,22 +338,30 @@ class WebApp:
             spec = self.specs.get(path.removeprefix("/run/")) if path.startswith("/run/") else None
             if spec is None:
                 return not_found(self.root)
+            browser = self.browser_id(cookies)
             values, errors = read_inputs(spec, fields, files, self.server_paths)
             if errors:
-                return self.form_page(spec, FormState(fields, errors, submitted=True))
-            job = self.start_job(Job(spec, fields, values, form.folder))
+                return self.form_page(spec, FormState(fields, errors, submitted=True), browser=browser)
+            try:
+                job = self.start_job(Job(spec, fields, values, form.folder, browser or secrets.token_urlsafe(24)))
+            except TooManyRuns:
+                message = "The server is busy. Try again in a moment."
+                if files:
+                    message += " Choose your files again before retrying."
+                response = self.form_page(spec, FormState(fields, submitted=True), notice=message, browser=browser)
+                response.status = 503
+                response.headers += (("Retry-After", "1"),)
+                return response
         except FormError as error:
             return message_page(400, "Bad request", str(error))
-        except TooManyRuns as error:
-            return message_page(503, "Busy", str(error).capitalize())
         finally:
             if job is None:
                 form.folder.holders = 1
                 form.discard()
 
-        if job.finished.wait(self.wait_seconds):
-            return self.finished_page(job)
-        return redirect(f"{self.root}/jobs/{job.token}")
+        job.finished.wait(self.wait_seconds)
+        headers = () if browser else (self.cookie(RUN_COOKIE, job.browser, secure),)
+        return redirect(f"{self.root}/jobs/{job.token}", headers)
 
     def start_job(self, job: Job) -> Job:
         self.runner.start(job.run)
@@ -339,43 +377,47 @@ class WebApp:
             old.folder.release()
         return job
 
-    def job_page(self, token: str) -> Response:
+    def job_page(self, token: str, browser: str | None = None) -> Response:
         job = self.jobs.get(token)
         if job is None:
             return not_found(self.root)
-        return self.finished_page(job) if job.finished.is_set() else self.running_page(job)
+        return self.finished_page(job, browser) if job.finished.is_set() else self.running_page(job)
 
-    def finished_page(self, job: Job) -> Response:
+    def finished_page(self, job: Job, browser: str | None = None) -> Response:
         with self.jobs_lock:
             if job.result_html is None:
                 job.result_html = self.render_result(job)
-        return self.form_page(job.spec, FormState(job.fields, submitted=True), job.result_html)
+        return self.form_page(job.spec, FormState(job.fields, submitted=True), job.result_html, browser=browser)
 
     def render_result(self, job: Job) -> str:
         run = job.run
         if run.state == "done":
             return self.shown_result(job, run.result, self.commands_html(job.spec, job.values))
         partial = self.shown_result(job, list(run.items)) if run.items else ""
-        return partial + error_box(run.error or "")
+        return partial + error_box(run.error or "", autofocus=True)
 
     def shown_result(self, job: Job, result: Any, commands_html: str = "") -> str:
         try:
             return self.result_box(job, result, commands_html)
         except Exception as error:
-            return error_box(f"The result can't be shown: {error}.")
+            return error_box(f"The result can't be shown: {error}.", autofocus=True)
 
     def result_box(self, job: Job, result: Any, commands_html: str = "") -> str:
         parts = result_parts(result, lambda file, name: self.offer_file(job, file, name))
-        return f'<section class="card result"><h2>Result</h2>{parts}{commands_html}</section>'
+        return f'<section class="card result" tabindex="-1" autofocus><h2>Result</h2>{parts}{commands_html}</section>'
 
     def offer_file(self, job: Job, result: Path | bytes | io.BytesIO, name: str | None) -> tuple[str, str]:
-        if not isinstance(result, Path):
+        if isinstance(result, Path):
+            name = result.name if name is None else download_name(name, result.suffix)
+        else:
             contents = bytes(buffer_contents(result))
-            result = job.folder.save(name or "result" + guess_suffix(contents), contents)
+            suffix = guess_suffix(contents)
+            result = job.folder.save("result" + suffix if name is None else download_name(name, suffix), contents)
+            name = result.name
         token = secrets.token_urlsafe(16)
-        self.downloads[token] = result
+        self.downloads[token] = result, name
         job.downloads.append(token)
-        return f"{self.root}/download/{token}", result.name
+        return f"{self.root}/download/{token}", name
 
     def commands_html(self, spec: FunctionSpec, values: dict[str, Any]) -> str:
         if any(holds_file(param, values.get(param.name)) or param.has_secret for param in spec.params):
@@ -386,27 +428,62 @@ class WebApp:
         if self.command and "cli" in spec.interfaces:
             line = cli_command(self.command, spec, values, len(self.specs) > 1, powershell)
             if line:
-                parts.append(f"<p>Command line{shell}</p><pre>{escape(line)}</pre>")
+                parts.append(f'<p>Command line{shell}</p><pre dir="ltr">{escape(line)}</pre>')
         if self.api_url and "api" in spec.interfaces:
             line = curl_command(self.api_url, spec, values, self.token_env, powershell)
-            parts.append(f"<p>REST API{shell}</p><pre>{escape(line)}</pre>")
+            parts.append(f'<p>REST API{shell}</p><pre dir="ltr">{escape(line)}</pre>')
         if not parts:
             return ""
         return f'<div class="commands"><h3>Run it again</h3>{"".join(parts)}</div>'
 
-    def form_page(self, spec: FunctionSpec, state: FormState | None = None, result_html: str = "") -> Response:
+    def recent_runs(self, browser: str | None) -> str:
+        if not browser:
+            return ""
+        with self.jobs_lock:
+            recent = [job for job in reversed(self.jobs.values()) if job.browser == browser][:5]
+        if not recent:
+            return ""
+        items = []
+        for job in recent:
+            status = {"done": "Succeeded", "running": "Running"}.get(job.run.state, "Failed")
+            name = escape(title_case(job.spec.name))
+            items.append(
+                f'<li><a href="{escape(self.root)}/jobs/{job.token}">{name}</a> · {job.started_at} · {status}</li>'
+            )
+        return '<section class="card recent"><h2>Recent runs</h2><ol>' + "".join(items) + "</ol></section>"
+
+    def form_page(
+        self,
+        spec: FunctionSpec,
+        state: FormState | None = None,
+        result_html: str = "",
+        *,
+        browser: str | None = None,
+        notice: str = "",
+    ) -> Response:
         back = back_header(self.root) if len(self.specs) > 1 else ""
-        description = f'<p class="description">{escape(spec.description)}</p>' if spec.description else ""
-        body = (
-            f"{back}<h1>{escape(title_case(spec.name))}</h1>{description}"
-            f'<form class="card" method="post" action="{escape(self.root)}/run/{quote(spec.name)}"'
-            ' enctype="multipart/form-data">'
-            f"{render_inputs(spec, state or FormState())}"
-            '<button type="submit" data-busy="Running...">Run</button>'
-            f'<a class="clear-form" href="{escape(self.root)}/run/{quote(spec.name)}">Clear form</a></form>'
-            f"{result_html}<script>{PAGE_SCRIPT}</script>"
+        description = f'<p class="description" dir="auto">{escape(spec.description)}</p>' if spec.description else ""
+        alert = f'<p class="field-error" role="alert">{escape(notice)}</p>' if notice else ""
+        examples = (
+            f'<section class="examples"><h2>Examples</h2><pre dir="ltr">{escape(spec.examples)}</pre></section>'
+            if spec.examples
+            else ""
         )
-        return self.page(title_case(spec.name), body)
+        body = (
+            f'{back}<h1 dir="auto">{escape(title_case(spec.name))}</h1>{description}'
+            f'<form class="card" method="post" action="{escape(self.root)}/run/{quote(spec.name)}"'
+            f' enctype="multipart/form-data" data-max-bytes="{self.max_body}"'
+            f' data-max-mb="{self.max_body / MEGABYTE:g}">'
+            f"{render_inputs(spec, state or FormState())}{alert}"
+            '<button type="submit" data-busy="Running...">Run</button>'
+            '<span class="upload-status" role="status"></span>'
+            f'<a class="clear-form" href="{escape(self.root)}/run/{quote(spec.name)}">Clear form</a></form>'
+            f"{examples}{result_html}{self.recent_runs(browser)}<script>{PAGE_SCRIPT}</script>"
+        )
+        response = self.page(title_case(spec.name), body)
+        if browser:
+            response.headers += (("Cache-Control", "private, no-store"),)
+        return response
 
     def page(self, title: str, body: str, head: str = "") -> Response:
         footer = ""
@@ -425,10 +502,12 @@ class WebApp:
             status = progress_text(done, total, message)
         back = back_header(self.root) if len(self.specs) > 1 else ""
         name = title_case(job.spec.name)
+        limits = [limit for limit in (job.spec.timeout, self.runner.timeout) if limit]
+        stops = f'<p class="help">Stops after {min(limits):g} seconds.</p>' if limits else ""
         body = (
-            f"{back}<h1>{escape(name)}</h1>"
+            f'{back}<h1 dir="auto">{escape(name)}</h1>'
             f'<section class="card result running" data-live><h2>Running</h2>{bar}'
-            f'<p class="status" role="status">{escape(status)}</p>{live_items(run.items)}'
+            f'<p class="status" role="status" dir="auto">{escape(status)}</p>{live_items(run.items)}{stops}'
             f'<p class="help elapsed">{elapsed} This page updates by itself.</p></section>'
             f"<script>{PAGE_SCRIPT}</script>"
         )
@@ -438,18 +517,21 @@ class WebApp:
     def index_page(self) -> Response:
         links = "".join(
             f'<a href="{escape(self.root)}/run/{quote(spec.name)}">'
-            f"{escape(title_case(spec.name))}<span>{escape(spec.summary)}</span></a>"
+            f'{escape(title_case(spec.name))}<span dir="auto">{escape(spec.summary)}</span></a>'
             for spec in self.specs.values()
         )
-        body = f'<h1>{escape(self.title)}</h1><nav class="card functions" aria-label="Functions">{links}</nav>'
+        body = (
+            f'<h1 dir="auto">{escape(self.title)}</h1><nav class="card functions" aria-label="Functions">{links}</nav>'
+        )
         return self.page(self.title, body)
 
     def download(self, token: str) -> Response:
-        file = self.downloads.get(token)
-        if file is None or not file.is_file():
+        download = self.downloads.get(token)
+        if download is None or not download[0].is_file():
             return not_found(self.root)
-        content_type = mimetypes.guess_type(file.name)[0] or "application/octet-stream"
-        disposition = f"attachment; filename*=UTF-8''{quote(file.name)}"
+        file, name = download
+        content_type = mimetypes.guess_type(name)[0] or "application/octet-stream"
+        disposition = f"attachment; filename*=UTF-8''{quote(name)}"
         return Response(200, b"", content_type, (("Content-Disposition", disposition),), file)
 
 
@@ -467,9 +549,9 @@ def live_items(items: list[Any]) -> str:
     if not items:
         return '<div class="items"></div>'
     earlier = len(items) - MAX_LIVE_ITEMS
-    note = f'<p class="help">{earlier} earlier items are not shown yet.</p>' if earlier > 0 else ""
+    note = f'<p class="help" dir="auto">{earlier} earlier items are not shown yet.</p>' if earlier > 0 else ""
     lines = "\n".join(live_line(item) for item in items[-MAX_LIVE_ITEMS:])
-    return f'<div class="items">{note}<pre>{escape(lines)}</pre></div>'
+    return f'<div class="items">{note}<pre dir="auto">{escape(lines)}</pre></div>'
 
 
 def live_line(item: Any) -> str:
@@ -485,7 +567,7 @@ def page(title: str, body: str, status: int = 200, head: str = "", footer: str =
 
 
 def message_page(status: int, title: str, message: str) -> Response:
-    return page(title, f"<h1>{escape(title)}</h1><p>{escape(message)}</p>", status=status)
+    return page(title, f'<h1 dir="auto">{escape(title)}</h1><p>{escape(message)}</p>', status=status)
 
 
 def back_header(root: str) -> str:
@@ -493,13 +575,13 @@ def back_header(root: str) -> str:
 
 
 def login_page(error: str = "", status: int = 200, root: str = "") -> Response:
-    error_html = f'<p class="field-error" id="token-error">{escape(error)}</p>' if error else ""
+    error_html = f'<p class="field-error" dir="auto" id="token-error">{escape(error)}</p>' if error else ""
     accessibility = ' aria-describedby="token-error" aria-invalid="true"' if error else ""
     body = (
-        "<h1>Log in</h1><p>This server asks for a token before it runs anything.</p>"
+        '<h1 dir="auto">Log in</h1><p>This server asks for a token before it runs anything.</p>'
         f'<form class="card" method="post" action="{escape(root)}/login">'
-        '<div class="field"><label for="token">Token</label>'
-        f'<input type="password" id="token" name="token"{accessibility}'
+        '<div class="field"><label dir="auto" for="token">Token</label>'
+        f'<input dir="auto" type="password" id="token" name="token"{accessibility}'
         ' autocomplete="current-password" required autofocus>'
         f'{error_html}</div><button type="submit">Log in</button></form>'
     )
@@ -524,7 +606,9 @@ def clean_path(path: str) -> str:
 
 
 def not_found(root: str = "") -> Response:
-    return page("Not found", f'<h1>Not found</h1><p><a href="{escape(root)}/">Back to the start</a></p>', status=404)
+    return page(
+        "Not found", f'<h1 dir="auto">Not found</h1><p><a href="{escape(root)}/">Back to the start</a></p>', status=404
+    )
 
 
 class FormServer(ThreadingHTTPServer):
@@ -541,11 +625,16 @@ def make_handler(app: WebApp) -> type[BaseHTTPRequestHandler]:
 
         def do_GET(self) -> None:
             headers = self.header_map()
-            self.reply(app.guard("GET", self.path, headers) or asked_part(app.handle_get(self.path), headers))
+            self.reply(
+                app.guard("GET", self.path, headers)
+                or asked_part(app.handle_get(self.path, self.headers.get("Cookie", "")), headers)
+            )
 
         def do_HEAD(self) -> None:
             refused = app.guard("GET", self.path, self.header_map())
-            self.reply(refused or asked_part(app.handle_get(self.path), {}), with_body=False)
+            self.reply(
+                refused or asked_part(app.handle_get(self.path, self.headers.get("Cookie", "")), {}), with_body=False
+            )
 
         def do_POST(self) -> None:
             refused = app.guard("POST", self.path, self.header_map())
@@ -580,7 +669,7 @@ def make_handler(app: WebApp) -> type[BaseHTTPRequestHandler]:
                     return message_page(400, "Bad request", "The request ended too early.")
                 remaining -= len(chunk)
                 form.feed(chunk)
-            return app.submit(self.path, form, is_https(self.headers.get("Origin")))
+            return app.submit(self.path, form, is_https(self.headers.get("Origin")), self.headers.get("Cookie", ""))
 
         def reply(self, response: Response, with_body: bool = True) -> None:
             self.send_response(response.status)
