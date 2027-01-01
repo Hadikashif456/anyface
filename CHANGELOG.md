@@ -5,6 +5,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ## [Unreleased]
 
 ### Added
+- The browser tab shows the name of the function and of the tool.
 - With `--web --api`, the web form links to the API docs.
 - The web form asks search engines not to list it.
 - A function can be called by its Python name on the command line, so `add_images` works as well as `add-images`.

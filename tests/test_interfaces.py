@@ -2678,3 +2678,27 @@ def test_api_docs_link_in_footer_only_when_the_api_is_mounted():
         page = client.get("/tools/").text
         assert '<a class="api-docs" href="/tools/api/docs">REST API docs</a>' in page
         assert client.get("/tools/api/docs").status_code == 200
+
+
+def _resize_app(title: str) -> App:
+    app = App(title=title)
+
+    @app
+    def resize(width: int) -> int:
+        return width
+
+    return app
+
+
+def test_browser_tab_shows_function_and_tool_without_repeating_a_shared_name():
+    multi = _resize_app("Photo tools")
+    with closing(WebApp(list(multi.specs.values()), "Photo tools")) as web:
+        form = web.handle_get("/run/resize").body.decode()
+        assert "<title>Resize - Photo tools</title>" in form
+        assert '<h1 dir="auto">Resize</h1>' in form
+
+    single = _resize_app("Resize")
+    with closing(WebApp(list(single.specs.values()), "Resize")) as web:
+        form = web.handle_get("/").body.decode()
+        assert "<title>Resize</title>" in form
+        assert '<h1 dir="auto">Resize</h1>' in form

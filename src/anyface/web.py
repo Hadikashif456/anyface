@@ -481,10 +481,13 @@ class WebApp:
             f'<a class="clear-form" href="{escape(self.root)}/run/{quote(spec.name)}">Clear form</a></form>'
             f"{examples}{result_html}{self.recent_runs(browser)}<script>{PAGE_SCRIPT}</script>"
         )
-        response = self.page(title_case(spec.name), body)
+        response = self.page(self.tab_title(title_case(spec.name)), body)
         if browser:
             response.headers += (("Cache-Control", "private, no-store"),)
         return response
+
+    def tab_title(self, name: str) -> str:
+        return self.title if name == self.title else f"{name} - {self.title}"
 
     def page(self, title: str, body: str, head: str = "") -> Response:
         footer = ""
@@ -516,7 +519,7 @@ class WebApp:
             f"<script>{PAGE_SCRIPT}</script>"
         )
         refresh = f'<noscript><meta http-equiv="refresh" content="{REFRESH_SECONDS}"></noscript>'
-        return self.page(name, body, head=refresh)
+        return self.page(self.tab_title(name), body, head=refresh)
 
     def index_page(self) -> Response:
         links = "".join(
