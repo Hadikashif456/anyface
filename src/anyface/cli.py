@@ -16,7 +16,7 @@ from anyface.output import buffer_contents, to_json, to_line, to_text, unreadabl
 from anyface.params import COMMAND_LINE, CONTAINERS, Param, has_values
 from anyface.progress import Progress, progress_line, progress_text
 from anyface.shell import powershell_rewrites_output, uses_powershell
-from anyface.spec import FunctionSpec, option_name
+from anyface.spec import FunctionSpec, legacy_option_name, option_name
 
 COMMAND_DEST = "anyface command"
 TEXT_FORMATS = {
@@ -385,7 +385,15 @@ def add_arguments(parser: argparse.ArgumentParser, spec: FunctionSpec) -> None:
                 options["nargs"] = "*" if param.variadic else "+"
             parser.add_argument(param.name, default=param.default if param.variadic else None, **options)
         else:
-            add_option(parser, option_name(param), param, param.name, param.required, param.default)
+            add_option(
+                parser,
+                option_name(param),
+                param,
+                param.name,
+                param.required,
+                param.default,
+                legacy_option_name(param),
+            )
 
 
 def add_model_options(group: Any, param: Param, prefix: str, owner: str, required: bool) -> None:
@@ -394,22 +402,43 @@ def add_model_options(group: Any, param: Param, prefix: str, owner: str, require
         if field.kind == "model":
             add_model_options(group, field, dest, f"{owner}_{field.name}", required and field.required)
         else:
-            add_option(group, option_name(field, owner), field, dest, required and field.required, None)
+            add_option(
+                group,
+                option_name(field, owner),
+                field,
+                dest,
+                required and field.required,
+                None,
+                legacy_option_name(field, owner),
+            )
 
 
-def add_option(parser: Any, flag: str, param: Param, dest: str, required: bool, default: Any) -> None:
+def add_option(
+    parser: Any,
+    flag: str,
+    param: Param,
+    dest: str,
+    required: bool,
+    default: Any,
+    alias: str | None = None,
+) -> None:
     default = None if required else default
     if param.kind == "bool":
-        parser.add_argument(
+        action = parser.add_argument(
             flag, action=FlagAction, dest=dest, default=default, required=required, help=describe(param)
         )
+        if alias:
+            parser._option_string_actions[alias] = action
+            parser._option_string_actions["--no-" + alias[2:]] = action
         return
     options = value_options(param)
     if param.kind == "dict":
         options.update(action=PairsAction, nargs="+", metavar="KEY=VALUE")
     elif param.kind == "list":
         options["nargs"] = "+" if required else "*"
-    parser.add_argument(flag, dest=dest, default=default, required=required, **options)
+    action = parser.add_argument(flag, dest=dest, default=default, required=required, **options)
+    if alias:
+        parser._option_string_actions[alias] = action
 
 
 def value_options(param: Param) -> dict[str, Any]:
@@ -431,7 +460,7 @@ class FlagAction(argparse.Action):
         super().__init__([flag, "--no-" + flag[2:]], dest, nargs=0, **kwargs)
 
     def __call__(self, parser: Any, namespace: Any, values: Any, option_string: str | None = None) -> None:
-        setattr(namespace, self.dest, option_string == self.option_strings[0])
+        setattr(namespace, self.dest, not str(option_string).startswith(self.option_strings[1]))
 
     def format_usage(self) -> str:
         return " | ".join(self.option_strings)

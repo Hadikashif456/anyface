@@ -494,3 +494,45 @@ def test_duplicate_dict_key_raises_error():
         params["prices"].convert("apple=1\napple=2")
     with pytest.raises(ConversionError, match="1"):
         params["counts"].convert(["1=a", "1=b"])
+
+
+def test_trailing_underscore_option_drops_dash_and_keeps_legacy_alias():
+    from anyface.cli import build_parser
+    from anyface.spec import legacy_option_name, option_name
+
+    def book(seat: int, class_: str = "economy"):
+        return seat, class_
+
+    spec = build_spec(book)
+    param = spec.params[1]
+    assert option_name(param) == "--class"
+    assert legacy_option_name(param) == "--class-"
+
+    parser = build_parser([spec], "book")
+    help_text = parser.format_help()
+    assert "--class CLASS" in help_text
+    assert "--class-" not in help_text
+
+    assert parser.parse_args(["1", "--class", "business"]).class_ == "business"
+    assert parser.parse_args(["1", "--class-", "first"]).class_ == "first"
+
+    def must(from_: str = "", async_: bool = False, id: int = 0, id_: int = 0):
+        return from_
+
+    strict = build_parser([build_spec(must)], "must")
+    for words in (["--from", "a", "--async"], ["--from-", "a", "--async-"]):
+        given = strict.parse_args(words)
+        assert (given.from_, given.async_) == ("a", True)
+    for words in (["--no-async"], ["--no-async-"]):
+        assert strict.parse_args(["--from", "a", *words]).async_ is False
+    assert strict.parse_args(["--from", "a", "--id", "1", "--id-", "2"]).id_ == "2"
+
+    def conflict(from_: str, from__: str):
+        return from_, from__
+
+    assert [option_name(p) for p in build_spec(conflict).params] == ["--from", "--from--"]
+
+    def distinct(class_: str, klass: str):
+        return class_, klass
+
+    assert [option_name(p) for p in build_spec(distinct).params] == ["--class", "--klass"]

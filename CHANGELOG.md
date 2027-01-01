@@ -47,6 +47,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - Shell completion offers `--version` when the app has a version.
 
 ### Fixed
+- The option for a parameter named after a Python keyword, such as `class_`, is `--class`. `--class-` still works.
 - A key given twice in a dict parameter is refused instead of dropped.
 - The REST API refuses JSON that has the same name twice, instead of silently using the last one.
 - JSON that is not UTF-8 is refused with a clear message.
