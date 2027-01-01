@@ -36,6 +36,19 @@ class Limits:
         except TypeError as error:
             return f"can't be checked against its limits ({error})"
 
+    def contradiction(self) -> str | None:
+        try:
+            for low in ("ge", "gt"):
+                for high in ("le", "lt"):
+                    a, b = getattr(self, low), getattr(self, high)
+                    if a is not None and b is not None and (a > b or (a == b and (low == "gt" or high == "lt"))):
+                        return f"{low}={shown(a)} and {high}={shown(b)}"
+            if self.min_length is not None and self.max_length is not None and self.min_length > self.max_length:
+                return f"min_length={self.min_length} and max_length={self.max_length}"
+        except TypeError:
+            pass
+        return None
+
     def range_problem(self, value: Any) -> str | None:
         if self.ge is not None and not value >= self.ge:
             return f"must be at least {shown(self.ge)}"

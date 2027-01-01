@@ -44,6 +44,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - Shell completion offers `--version` when the app has a version.
 
 ### Fixed
+- `Limits` that no value can meet, such as `ge=5, le=1`, are refused when the function is registered.
 - The web form answers `PUT`, `DELETE`, `PATCH` and `OPTIONS` with 405 and an `Allow` header, in its own page style, instead of Python's default error page.
 - Result table cells preserve line breaks while still wrapping long text.
 - A result table shows a gray "(no name)" above a column without a name, so people and screen readers notice it.

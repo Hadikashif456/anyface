@@ -164,6 +164,7 @@ def build_spec(
         params.append(build_param(parameter.name, annotation, parameter.default, help_text))
 
     check_flags_are_unique(name, params)
+    check_limits_can_be_met(name, params)
     is_generator = inspect.isgeneratorfunction(target)
     is_async_generator = inspect.isasyncgenfunction(target)
     return FunctionSpec(
@@ -281,6 +282,14 @@ def option_params(param: Param, owner: str = "") -> Iterator[tuple[str, Param]]:
         return
     for field in param.fields:
         yield from option_params(field, f"{owner}_{param.name}" if owner else param.name)
+
+
+def check_limits_can_be_met(function: str, params: list[Param]) -> None:
+    for param in params:
+        for part in (param, param.item):
+            clash = part and part.limits and part.limits.contradiction()
+            if clash:
+                raise ValueError(f"{function}(): no value can meet the limits of '{param.name}': {clash}.")
 
 
 def check_flags_are_unique(function: str, params: list[Param]) -> None:
