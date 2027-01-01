@@ -11,6 +11,7 @@ from anyface.convert import choice_label
 from anyface.errors import ConversionError, Key
 from anyface.output import to_text
 from anyface.params import CONTAINERS, Param
+from anyface.results import linked_text
 from anyface.spec import FunctionSpec
 from anyface.uploads import Fields, Files
 
@@ -202,7 +203,7 @@ def render_input(param: Param, name: str, state: FormState, label: str = "") -> 
         return render_field(replace(param, name=name), label, state)
 
     marker = ' <span class="required">*</span>' if param.required else ""
-    help_html = f'<p class="help" dir="auto">{escape(param.help)}</p>' if param.help else ""
+    help_html = f'<p class="help" dir="auto">{linked_text(param.help)}</p>' if param.help else ""
     inner = "".join(render_input(shown_field(item, param), f"{name}.{item.name}", state) for item in param.fields)
     error = state.errors.get(name)
     error_html = f'<p class="field-error" dir="auto" role="alert">{escape(error)}</p>' if error else ""
@@ -226,7 +227,7 @@ def render_field(param: Param, label: str, state: FormState) -> str:
     marker = ' <span class="required">*</span>' if param.required and param.kind != "bool" else ""
     hint = ", ".join(limit.summary() for limit in (param.limits, param.item and param.item.limits) if limit)
     help_text = " ".join(part for part in (param.help, f"({hint})" if hint else "") if part)
-    help_html = f'<p class="help" dir="auto" id="{name}-help">{escape(help_text)}</p>' if help_text else ""
+    help_html = f'<p class="help" dir="auto" id="{name}-help">{linked_text(help_text)}</p>' if help_text else ""
     error_html = f'<p class="field-error" dir="auto" id="{name}-error">{escape(error)}</p>' if error else ""
     described = [ident for ident, exists in ((f"{name}-help", help_text), (f"{name}-error", error)) if exists]
     extra = f' aria-describedby="{" ".join(described)}"' if described else ""

@@ -2739,3 +2739,26 @@ def test_web_table_copy_offers_a_markdown_button():
         )
         rows = list(csv.reader(io.StringIO(unescape(tsv[1]), newline=""), delimiter="\t"))
         assert rows == [["name", "count"], ["a | b\nc", "2"], ["<b>safe</b>\r\nd", ""]]
+
+
+def test_web_addresses_in_description_and_help_are_clickable():
+    address = "https://example.com/docs?a=1&b=2"
+    link = web_address_link(escape(address))
+
+    app = App()
+
+    @app(description=f"See {address} for the format.")
+    def guide(
+        name: Annotated[str, f"See {address} and <script>alert(1)</script>"] = "",
+    ) -> str:
+        return name
+
+    with closing(WebApp(list(app.specs.values()), "Tools")) as web:
+        page = web.handle_get("/run/guide").body.decode()
+        assert f'<p class="description" dir="auto">See {link} for the format.</p>' in page
+        assert (
+            f'<p class="help" dir="auto" id="name-help">See {link} and &lt;script&gt;alert(1)&lt;/script&gt;</p>'
+            in page
+        )
+        assert "<script>alert(1)</script>" not in page
+        assert "<a " not in "".join(re.findall(r"<label\b.*?</label>", page, re.S))

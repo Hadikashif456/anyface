@@ -32,7 +32,7 @@ from anyface.options import DEFAULT_MAX_UPLOAD_MB, MEGABYTE, ServerOptions, clea
 from anyface.output import buffer_contents, guess_suffix, to_line
 from anyface.params import Param
 from anyface.progress import progress_text
-from anyface.results import error_box, result_parts
+from anyface.results import error_box, linked_text, result_parts
 from anyface.security import (
     DEFAULT_TOKEN_ENV,
     bearer_token,
@@ -463,7 +463,9 @@ class WebApp:
         notice: str = "",
     ) -> Response:
         back = back_header(self.root) if len(self.specs) > 1 else ""
-        description = f'<p class="description" dir="auto">{escape(spec.description)}</p>' if spec.description else ""
+        description = (
+            f'<p class="description" dir="auto">{linked_text(spec.description)}</p>' if spec.description else ""
+        )
         alert = f'<p class="field-error" role="alert">{escape(notice)}</p>' if notice else ""
         examples = (
             f'<section class="examples"><h2>Examples</h2><pre dir="ltr">{escape(spec.examples)}</pre></section>'
