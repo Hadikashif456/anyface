@@ -52,6 +52,7 @@ DURATION_UNITS = {
     "seconds": "seconds",
 }
 TIMEZONE_OFFSET = re.compile(r"^(?:UTC)?(?P<sign>[+-])(?P<h>\d{1,2}):?(?P<m>[0-5]\d)(?::(?P<s>[0-5]\d))?$")
+LOOKS_NUMERIC = re.compile(r"^\s*[+-]?\d[\d,._]*(?:[eE][+-]?\d+)?\s*$")
 EXPONENT = re.compile(r"[eE][+-]?([\d_]+)")
 MAX_EXPONENT = 1000
 LONGEST_NAME = 200
@@ -69,6 +70,12 @@ def to_str(value: Any) -> str:
     return value
 
 
+def number_hint(value: Any) -> str:
+    if isinstance(value, str) and LOOKS_NUMERIC.match(value) and not value.strip().isdigit():
+        return ". Write it with digits only, for example 1000 or 1_000"
+    return ""
+
+
 def to_int(value: Any) -> int:
     if isinstance(value, bool):
         raise TypeError(f"expected a whole number, got {value}")
@@ -81,7 +88,7 @@ def to_int(value: Any) -> int:
             return int(value)
         except ValueError:
             pass
-    raise ValueError(f"{quoted(value)} is not a whole number")
+    raise ValueError(f"{quoted(value)} is not a whole number{number_hint(value)}")
 
 
 def to_float(value: Any) -> float:
@@ -90,7 +97,7 @@ def to_float(value: Any) -> float:
             return float(value)
         except (ValueError, OverflowError):
             pass
-    raise ValueError(f"{quoted(value)} is not a number")
+    raise ValueError(f"{quoted(value)} is not a number{number_hint(value)}")
 
 
 def to_bool(value: Any) -> bool:

@@ -44,6 +44,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - Shell completion offers `--version` when the app has a version.
 
 ### Fixed
+- The error for numbers such as `1,000` or `1e3` says how to write them.
 - A default of the wrong type, such as `times: int = "three"`, gives a warning when the function is registered.
 - The web form no longer selects the first choice when the default is not one of the choices.
 - A default that is not one of the choices gives a warning when the function is registered.
