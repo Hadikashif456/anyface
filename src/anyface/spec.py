@@ -11,7 +11,7 @@ from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any
 
-from anyface.convert import choice_label, convert_value
+from anyface.convert import choice_label, convert_value, pick_choice
 from anyface.docstrings import parse_docstring
 from anyface.errors import ConversionError, UnsupportedTypeError
 from anyface.params import CONTAINERS, EMPTY, OUTPUT, Param, build_param, unwrap
@@ -167,6 +167,7 @@ def build_spec(
     check_flags_are_unique(name, params)
     check_limits_can_be_met(name, params)
     warn_default_outside_limits(name, params)
+    warn_default_not_a_choice(name, params)
     is_generator = inspect.isgeneratorfunction(target)
     is_async_generator = inspect.isasyncgenfunction(target)
     return FunctionSpec(
@@ -295,6 +296,20 @@ def warn_default_outside_limits(function: str, params: list[Param]) -> None:
             warnings.warn(
                 f"{function}(): the default of '{param.name}' ({param.default!r}) {problem}, "
                 "so the web form refuses it unless it is changed.",
+                stacklevel=2,
+            )
+
+
+def warn_default_not_a_choice(function: str, params: list[Param]) -> None:
+    for param in params:
+        if param.kind != "choice" or param.default is EMPTY or param.default is None or param.variadic:
+            continue
+        try:
+            pick_choice(param.default, param.choices)
+        except ValueError:
+            warnings.warn(
+                f"{function}(): the default of '{param.name}' ({param.default!r}) is not one of "
+                f"{', '.join(param.choice_labels)}, so the web form can't show it.",
                 stacklevel=2,
             )
 
