@@ -19,6 +19,9 @@ MAX_TABLE_ROWS = 500
 MAX_DICT_TABLES = 20
 WEB_ADDRESS = re.compile(r"""\bhttps?://[^\s<>"\\]+""", re.IGNORECASE)
 HEX_COLOR = re.compile(r"#[0-9a-fA-F]{3}(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{5})?\Z")
+JSON_TOKEN = re.compile(r'"(?:\\.|[^"\\])*"|-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?|\b(?:true|false|null)\b')
+JSON_KINDS = {"true": "bool", "false": "bool", "null": "null"}
+MAX_COLORED = 200_000
 CLOSING_BRACKETS = {")": "(", "]": "[", "}": "{"}
 
 Linker = Callable[["Path | bytes | io.BytesIO", "str | None"], "tuple[str, str]"]
@@ -254,6 +257,29 @@ def without_closing_punctuation(address: str) -> str:
     return address[:end]
 
 
+def colored_json(text: str) -> str:
+    parts: list[str] = []
+    position = 0
+    for match in JSON_TOKEN.finditer(text):
+        parts.append(escape(text[position : match.start()]))
+        token = match[0]
+        if token.startswith('"'):
+            kind = "key" if text.startswith(":", match.end()) else "string"
+        else:
+            kind = JSON_KINDS.get(token, "number")
+        parts.append(f'<span class="json-{kind}">{linked_text(token)}</span>')
+        position = match.end()
+    parts.append(escape(text[position:]))
+    return "".join(parts)
+
+
+def is_json_result(value: Any) -> bool:
+    value = buffer_contents(value)
+    if value is None or isinstance(value, (str, float)):
+        return False
+    return isinstance(to_jsonable(value), (dict, list))
+
+
 def output_block(text: str, visible: str = "", markdown: str | None = None) -> str:
     lead = "\n" if text.startswith(("\n", "\r")) else ""
     pre = (
@@ -280,6 +306,8 @@ def text_block(value: Any) -> str:
     text = to_text(value)
     if text is None:
         return "<p>Done.</p>"
+    if len(text) <= MAX_COLORED and is_json_result(value):
+        return output_block(text, f'<pre dir="auto">{colored_json(text)}</pre>')
     swatch = color_swatch(text)
     hint = unreadable_hint(value)
     note = f'<p class="help" dir="auto">{escape(hint)}</p>' if hint else ""

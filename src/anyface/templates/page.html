@@ -18,6 +18,11 @@ $head
     --on-accent: #ffffff;
     --error: #c92a2a;
     --error-bg: #fff5f5;
+    --json-key: #1c4ed8;
+    --json-string: #0b6b5c;
+    --json-number: #8b3d9e;
+    --json-bool: #a3430b;
+    --json-null: #5b6474;
   }
   @media (prefers-color-scheme: dark) {
     :root {
@@ -31,6 +36,11 @@ $head
       --on-accent: #10131a;
       --error: #ff9b9b;
       --error-bg: #2a1a1c;
+      --json-key: #91a5ff;
+      --json-string: #63e6be;
+      --json-number: #d0bfff;
+      --json-bool: #ffc078;
+      --json-null: #a3abba;
     }
   }
   * { box-sizing: border-box; }
@@ -125,6 +135,11 @@ $head
     white-space: pre-wrap;
     overflow-wrap: anywhere;
   }
+  pre .json-key { color: var(--json-key); }
+  pre .json-string { color: var(--json-string); }
+  pre .json-number { color: var(--json-number); }
+  pre .json-bool { color: var(--json-bool); }
+  pre .json-null { color: var(--json-null); }
   .result img, .result video, .result audio { max-width: 100%; border-radius: 6px; display: block; margin-bottom: 8px; }
   .file-dimensions { color: var(--muted); font-size: 13px; margin: -4px 0 6px; }
   .result .file + .file, .result .file + .output, .result .output + .file { margin-top: 16px; }
@@ -171,6 +186,11 @@ $head
       --on-accent: #fff;
       --error: #000;
       --error-bg: #fff;
+      --json-key: #1c4ed8;
+      --json-string: #0b6b5c;
+      --json-number: #8b3d9e;
+      --json-bool: #a3430b;
+      --json-null: #5b6474;
     }
     body { font-size: 12pt; }
     main { max-width: none; padding: 0; margin: 0; }
