@@ -303,12 +303,12 @@ class Param:
             pairs = [split_pair(line, path) for line in as_lines(value)]
         else:
             raise TypeError(f"expected an object, got {quoted(value)}")
-        values = {
-            self.key.read(key, path, FORM if isinstance(key, str) else JSON): self.item.read(
-                item, (*path, Key(key)), source
-            )
-            for key, item in pairs
-        }
+        values: dict[Any, Any] = {}
+        for key, item in pairs:
+            converted_key = self.key.read(key, path, FORM if isinstance(key, str) else JSON)
+            if converted_key in values:
+                raise ConversionError(f"duplicate key {quoted(key)}", path)
+            values[converted_key] = self.item.read(item, (*path, Key(key)), source)
         if self.container is collections.defaultdict:
             return collections.defaultdict(self.factory, values)
         return values if self.container is dict else self.container(values)

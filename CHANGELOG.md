@@ -47,6 +47,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - Shell completion offers `--version` when the app has a version.
 
 ### Fixed
+- A key given twice in a dict parameter is refused instead of dropped.
 - The REST API refuses JSON that has the same name twice, instead of silently using the last one.
 - JSON that is not UTF-8 is refused with a clear message.
 - Result tables and their CSV show infinity and NaN instead of an empty cell.

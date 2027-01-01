@@ -481,3 +481,16 @@ def test_union_choice_or_str_preserves_user_text_case():
     param = build_spec(fn).params[0]
     assert param.convert("auto") == "auto"
     assert param.convert("Auto") == "Auto"
+
+
+def test_duplicate_dict_key_raises_error():
+    def fn(prices: dict[str, int], counts: dict[int, str]):
+        return prices, counts
+
+    params = {p.name: p for p in build_spec(fn).params}
+    with pytest.raises(ConversionError, match="apple"):
+        params["prices"].convert(["apple=1", "apple=2"])
+    with pytest.raises(ConversionError, match="apple"):
+        params["prices"].convert("apple=1\napple=2")
+    with pytest.raises(ConversionError, match="1"):
+        params["counts"].convert(["1=a", "1=b"])
