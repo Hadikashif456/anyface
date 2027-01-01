@@ -89,6 +89,19 @@ def create_api(
     api.get("/", include_in_schema=False)(home)
     api.api_route("/health", methods=["GET", "HEAD"], include_in_schema=False)(health)
 
+    function_paths = {f"/{spec.name}" for spec in specs}
+
+    async def method_not_allowed(request: Any, error: Any) -> JSONResponse:
+        root, local = route_path(request)
+        detail = (
+            f"Use POST with JSON to call this function. See {root}/docs to try it."
+            if local in function_paths
+            else getattr(error, "detail", "Method Not Allowed")
+        )
+        return JSONResponse({"detail": detail}, 405, headers=getattr(error, "headers", None))
+
+    api.add_exception_handler(405, method_not_allowed)
+
     dependencies = [Depends(token_check(token))] if token else []
     shared = runner or Runner()
     limits = RequestLimits(max_body, allow_server_paths or is_local(bind_host))
@@ -96,6 +109,13 @@ def create_api(
         add_route(api, spec, shared, is_local(bind_host), dependencies, limits)
     add_schemas(api, specs)
     return api
+
+
+def route_path(request: Any) -> tuple[str, str]:
+    root = str(request.scope.get("root_path", "")).rstrip("/")
+    path = str(request.scope.get("path", ""))
+    local = path[len(root) :] if root and path.startswith(f"{root}/") else path
+    return root, local
 
 
 class RequestGuard:

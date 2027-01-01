@@ -1321,6 +1321,45 @@ def test_rest_api_validates_and_runs():
     assert client.post("/shout", content='{"text": "hi"}', headers={"Content-Type": "text/plain"}).status_code == 415
 
 
+def test_rest_api_get_on_function_says_to_use_post_and_names_docs():
+    pytest.importorskip("fastapi")
+    pytest.importorskip("httpx")
+    from fastapi.testclient import TestClient
+
+    from anyface.combined import create_combined_app
+    from anyface.rest import create_api
+
+    specs = list(make_app().specs.values())
+    api = create_api(specs, "Tools")
+    client = TestClient(api, base_url="http://localhost")
+
+    wrong_method = client.get("/shout")
+    assert wrong_method.status_code == 405
+    assert wrong_method.headers["allow"] == "POST"
+    detail = wrong_method.json()["detail"]
+    assert "POST" in detail and "/docs" in detail
+
+    health = client.post("/health")
+    assert health.status_code == 405
+    assert "GET" in health.headers["allow"]
+    assert health.json() == {"detail": "Method Not Allowed"}
+
+    assert list(api.openapi()["paths"]["/shout"].keys()) == ["post"]
+
+    prefixed = TestClient(api, base_url="http://localhost", root_path="/tools")
+    prefixed_answer = prefixed.get("/tools/shout")
+    assert prefixed_answer.status_code == 405
+    assert prefixed_answer.headers["allow"] == "POST"
+    assert "/tools/docs" in prefixed_answer.json()["detail"]
+
+    with closing(WebApp(specs, "Tools", root_path="/tools")) as web:
+        combined = TestClient(create_combined_app(web, api), base_url="http://localhost", root_path="/tools")
+        combined_answer = combined.get("/tools/api/shout")
+        assert combined_answer.status_code == 405
+        assert combined_answer.headers["allow"] == "POST"
+        assert "/tools/api/docs" in combined_answer.json()["detail"]
+
+
 def test_web_and_api_share_one_port():
     pytest.importorskip("fastapi")
     pytest.importorskip("httpx")
