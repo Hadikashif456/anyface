@@ -77,6 +77,60 @@ def test_cli_help_displays_docstring_examples(capsys):
     assert "greet Ada\ngreet Grace" in help_text
 
 
+def test_cli_help_shows_a_percent_sign_once(capsys):
+    app = App()
+
+    @app
+    def add_tax(price: float, rate: Annotated[float, "Tax rate, e.g. 5%."] = 0.05) -> float:
+        "Add 5% tax."
+        return price * (1 + rate)
+
+    with pytest.raises(SystemExit):
+        app.run(["--help"])
+    help_text = capsys.readouterr().out
+    assert "Add 5% tax." in help_text
+    assert "Tax rate, e.g. 5%." in help_text
+    assert "%%" not in help_text
+
+
+def test_cli_help_shows_a_percent_sign_once_with_several_functions(capsys):
+    app = App()
+
+    @app
+    def add_tax(price: float) -> float:
+        "Add 5% tax."
+        return price * 1.05
+
+    @app
+    def greet(name: str) -> str:
+        "Greet someone."
+        return f"Hello {name}"
+
+    with pytest.raises(SystemExit):
+        app.run(["--help"])
+    list_text = capsys.readouterr().out
+    assert "Add 5% tax." in list_text
+    assert "%%" not in list_text
+
+    with pytest.raises(SystemExit):
+        app.run(["add-tax", "--help"])
+    help_text = capsys.readouterr().out
+    assert "Add 5% tax." in help_text
+    assert "%%" not in help_text
+
+
+def test_cli_help_keeps_a_literal_prog_placeholder(capsys):
+    app = App()
+
+    @app
+    def explain() -> None:
+        "Write %(prog)s for the name, 100% of the time."
+
+    with pytest.raises(SystemExit):
+        app.run(["--help"], prog="tool")
+    assert "Write %(prog)s for the name, 100% of the time." in capsys.readouterr().out
+
+
 def test_web_form_displays_docstring_examples_and_omits_empty_section():
     app = App()
 

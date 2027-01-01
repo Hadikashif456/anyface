@@ -252,8 +252,8 @@ def build_parser(specs: list[FunctionSpec], prog: str) -> argparse.ArgumentParse
     if len(specs) == 1:
         parser = Parser(
             prog=prog,
-            description=escape_help(specs[0].description),
-            epilog=escape_help(help_epilog(specs[0])),
+            description=escape_description(specs[0].description),
+            epilog=escape_description(help_epilog(specs[0])),
             formatter_class=formatter,
         )
         add_all(parser, specs[0])
@@ -265,8 +265,8 @@ def build_parser(specs: list[FunctionSpec], prog: str) -> argparse.ArgumentParse
         command = commands.add_parser(
             spec.cli_name,
             help=escape_help(spec.summary),
-            description=escape_help(spec.description),
-            epilog=escape_help(help_epilog(spec)),
+            description=escape_description(spec.description),
+            epilog=escape_description(help_epilog(spec)),
             formatter_class=formatter,
         )
         add_all(command, spec)
@@ -281,6 +281,10 @@ def help_epilog(spec: FunctionSpec) -> str:
 
 def escape_help(text: str) -> str:
     return text.replace("%", "%%")
+
+
+def escape_description(text: str) -> str:
+    return escape_help(text) if "%(prog)" in text else text
 
 
 def positional_names(params: Sequence[Param]) -> set[str]:
@@ -301,7 +305,7 @@ def add_arguments(parser: argparse.ArgumentParser, spec: FunctionSpec) -> None:
     positional = positional_names(spec.params)
     for param in spec.params:
         if param.kind == "model":
-            group = parser.add_argument_group(param.name.replace("_", " "), escape_help(param.help) or None)
+            group = parser.add_argument_group(param.name.replace("_", " "), escape_description(param.help) or None)
             add_model_options(group, param, param.name, param.name, param.required)
         elif param.name in positional:
             options = value_options(param)

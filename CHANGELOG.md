@@ -31,6 +31,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - `docs/cli.md` lists the exit codes of the command line.
 
 ### Fixed
+- A percent sign in a function's description is shown once in `--help`, not twice.
 - Cutting off CLI output, as in `tool.py | head -1`, no longer prints a `BrokenPipeError` traceback; the tool just stops.
 - The web form keeps a line break at the start of a result or of a text box.
 - When the server is busy, the web form keeps typed values except secrets and asks users to reselect uploaded files.
