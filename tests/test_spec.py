@@ -366,3 +366,33 @@ def test_lists_of_choices_and_dates():
         params["labels"].convert(["nope"])
     with pytest.raises(ConversionError, match="days"):
         params["days"].convert(["2026-12-08T14:30"])
+
+
+def test_a_default_outside_its_limits_warns_once_and_still_registers():
+    from anyface import Limits
+
+    def resize(quality: Annotated[int, Limits(ge=5)] = 1) -> int:
+        return quality
+
+    def shout(word: Annotated[str, Limits(min_length=3)] = "no") -> str:
+        return word
+
+    with pytest.warns(UserWarning, match=r"resize\(\): the default of 'quality' \(1\) must be at least 5") as seen:
+        assert build_spec(resize).params[0].default == 1
+    assert len(seen) == 1
+    with pytest.warns(UserWarning, match=r"'word' \('no'\) must have at least 3 characters"):
+        build_spec(shout)
+
+
+def test_defaults_inside_limits_or_none_do_not_warn(recwarn):
+    from anyface import Limits
+
+    def fine(
+        a: Annotated[int, Limits(ge=5)] = 5,
+        b: Annotated[int, Limits(ge=5)] | None = None,
+        c: Annotated[int, Limits(ge=5)] = 9,
+    ):
+        pass
+
+    build_spec(fine)
+    assert not recwarn.list

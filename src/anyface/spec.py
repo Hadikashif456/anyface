@@ -6,6 +6,7 @@ import inspect
 import re
 import sys
 import typing
+import warnings
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any
@@ -165,6 +166,7 @@ def build_spec(
 
     check_flags_are_unique(name, params)
     check_limits_can_be_met(name, params)
+    warn_default_outside_limits(name, params)
     is_generator = inspect.isgeneratorfunction(target)
     is_async_generator = inspect.isasyncgenfunction(target)
     return FunctionSpec(
@@ -282,6 +284,19 @@ def option_params(param: Param, owner: str = "") -> Iterator[tuple[str, Param]]:
         return
     for field in param.fields:
         yield from option_params(field, f"{owner}_{param.name}" if owner else param.name)
+
+
+def warn_default_outside_limits(function: str, params: list[Param]) -> None:
+    for param in params:
+        if param.limits is None or param.default is EMPTY or param.default is None or param.variadic:
+            continue
+        problem = param.limits.problem(param.default)
+        if problem and not problem.startswith("can't be checked"):
+            warnings.warn(
+                f"{function}(): the default of '{param.name}' ({param.default!r}) {problem}, "
+                "so the web form refuses it unless it is changed.",
+                stacklevel=2,
+            )
 
 
 def check_limits_can_be_met(function: str, params: list[Param]) -> None:
