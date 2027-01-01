@@ -19,6 +19,7 @@ One parameter tree is built from each function's type hints. It reads text, chec
 | `timezone` | `+05:30`, `UTC` or `Z` | text box | string |
 | `ZoneInfo` | a name such as `Asia/Kolkata` | text box | string |
 | `IPv4Address`, `IPv6Address`, `IPv4Network`, `IPv6Network` | value | text box | string |
+| `range` | `1:10` or `1:10:2` | text box | string |
 | `Literal[...]` or an `Enum` | one of the choices | dropdown | enum |
 | `X \| None` or `Optional[X]` | optional | optional | nullable |
 | `X \| Y` | the first type that fits the text | text box | any of the types |
@@ -43,6 +44,29 @@ A `defaultdict` starts missing keys from its value type, so `defaultdict[str, in
 `ZoneInfo` reads the time zones that the computer has. Windows has none, so install them there with `pip install tzdata`.
 
 A whole number must be whole: `1.5` is refused for an `int` instead of being cut to `1`, and `true` is refused for a number.
+
+## Ranges
+
+A `range` is written as `START:END` or `START:END:STEP`, and the function receives a real Python `range`:
+
+```python
+@anyface
+def read_rows(rows: range = range(1, 10)) -> list[int]:
+    return list(rows)
+```
+
+| Text | Value | Numbers |
+| --- | --- | --- |
+| `1:5` | `range(1, 5)` | 1, 2, 3, 4 |
+| `1:10:2` | `range(1, 10, 2)` | 1, 3, 5, 7, 9 |
+| `5:1:-1` | `range(5, 1, -1)` | 5, 4, 3, 2 |
+
+- **The end is not included**, as in Python. To include 10, write `1:11`.
+- The start and the end are both required, so `5`, `:10` and `1:` are refused. A step of 0 is refused too.
+- A range can start below zero, as in `--rows -5:5`.
+- The REST API and MCP take the same text: `{"rows": "1:10"}`.
+- A `range` that a function returns becomes a list of its numbers.
+- A short text can stand for a very long range. Check `len(rows)` before you turn it into a list, above all on a server that others can reach.
 
 ## Function signatures
 

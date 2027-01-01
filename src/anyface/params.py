@@ -40,6 +40,7 @@ SCALAR_KINDS: dict[Any, str] = {
     Decimal: "decimal",
     UUID: "uuid",
     bytes: "bytes",
+    range: "range",
 }
 TEXT_KINDS = {
     ("fractions", "Fraction"): "fraction",
@@ -99,6 +100,7 @@ KIND_WORDS = {
     "ipv6": "an IPv6 address",
     "ipv4network": "an IPv4 network",
     "ipv6network": "an IPv6 network",
+    "range": "a range",
     "list": "a list",
     "tuple": "a list",
     "dict": "an object",

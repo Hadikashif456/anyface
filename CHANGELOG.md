@@ -23,6 +23,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - Web addresses in text results and table cells of the web form are links that open in a new tab.
 - Web form checkbox lists with five or more choices have All and None buttons.
 - Web result tables have a Copy button that copies the displayed rows as tab-separated values for spreadsheets.
+- `range` parameters, written as `1:10` or `1:10:2` in every interface. The end is not included, as in Python.
 - Download all web table rows as an Excel-compatible CSV, including rows beyond the preview.
 - `--completion fish` prints a completion script for the fish shell.
 - The web form has a Clear form link that brings back the default values.

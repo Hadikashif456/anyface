@@ -28,6 +28,7 @@ TEXT_HINTS = {
     "ipv6": "2001:db8::1",
     "ipv4network": "192.0.2.0/24",
     "ipv6network": "2001:db8::/32",
+    "range": "START:END[:STEP], END not included",
 }
 WORD_START = re.compile(r"(?<=[a-z])(?=[A-Z])|(?<=[A-Z0-9])(?=[A-Z](?!s(?![a-z]))[a-z])")
 

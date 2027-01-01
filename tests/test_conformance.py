@@ -113,6 +113,10 @@ def echo_moment(day: date, length: timedelta = timedelta(minutes=5), price: Deci
     return [day, length, price]
 
 
+def echo_range(rows: range = range(1, 4)) -> list:
+    return [type(rows).__name__, rows.start, rows.stop, rows.step]
+
+
 def echo_pairs(counts: dict[str, int], corner: tuple[int, int] = (1, 2)) -> dict:
     return {"counts": counts, "corner": corner}
 
@@ -166,6 +170,12 @@ CASES = [
         {"day": "2026-12-28", "length": "PT1H"},
         ["2026-12-28", "PT1H", "1.50"],
     ),
+    (echo_range, ["--rows", "1:10"], [("rows", "1:10")], {"rows": "1:10"}, ["range", 1, 10, 1]),
+    (echo_range, ["--rows", "1:10:2"], [("rows", "1:10:2")], {"rows": "1:10:2"}, ["range", 1, 10, 2]),
+    (echo_range, ["--rows=-5:5"], [("rows", "-5:5")], {"rows": "-5:5"}, ["range", -5, 5, 1]),
+    (echo_range, [], [("rows", "1:4")], {}, ["range", 1, 4, 1]),
+    (echo_range, ["--rows", "1:10:0"], [("rows", "1:10:0")], {"rows": "1:10:0"}, BLOCKED),
+    (echo_range, ["--rows", "5"], [("rows", "5")], {"rows": 5}, BLOCKED),
     (echo_moment, ["28/12/2026"], [("day", "28/12/2026")], {"day": "28/12/2026"}, BLOCKED),
     (
         echo_pairs,

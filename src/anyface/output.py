@@ -11,7 +11,7 @@ import math
 from pathlib import Path
 from typing import Any
 
-from anyface.convert import duration_text
+from anyface.convert import duration_text, range_text
 from anyface.errors import well_formed
 from anyface.registry import CUSTOM_TYPES, format_custom
 
@@ -48,14 +48,14 @@ def buffer_contents(value: Any) -> Any:
     return value
 
 
-def to_jsonable(value: Any, parents: frozenset[int] = frozenset()) -> Any:
+def to_jsonable(value: Any, as_input: bool = False) -> Any:
     try:
-        return jsonable_value(value, parents)
+        return jsonable_value(value, frozenset(), as_input)
     except RecursionError:
         raise ValueError(TOO_DEEP) from None
 
 
-def jsonable_value(value: Any, parents: frozenset[int]) -> Any:
+def jsonable_value(value: Any, parents: frozenset[int], as_input: bool) -> Any:
     value = buffer_contents(value)
     if isinstance(value, (io.BytesIO, io.StringIO)):
         return well_formed(str(value))
@@ -68,7 +68,7 @@ def jsonable_value(value: Any, parents: frozenset[int]) -> Any:
     if CUSTOM_TYPES:
         known, formatted = format_custom(value)
         if known:
-            return jsonable_value(formatted, parents)
+            return jsonable_value(formatted, parents, as_input)
     if isinstance(value, float):
         return float(value) if math.isfinite(value) else None
     if isinstance(value, int):
@@ -83,22 +83,27 @@ def jsonable_value(value: Any, parents: frozenset[int]) -> Any:
         return value.isoformat() if value == value else None
     if isinstance(value, datetime.timedelta):
         return duration_text(value) if value == value else None
+    if as_input and isinstance(value, range):
+        return range_text(value)
 
     if id(value) in parents:
         raise ValueError("the result contains itself, so it can't be written as JSON")
     parents = parents | {id(value)}
     if dataclasses.is_dataclass(value) and not isinstance(value, type):
-        return {field.name: jsonable_value(getattr(value, field.name), parents) for field in dataclasses.fields(value)}
+        return {
+            field.name: jsonable_value(getattr(value, field.name), parents, as_input)
+            for field in dataclasses.fields(value)
+        }
     if hasattr(value, "model_dump") and not isinstance(value, type):
-        return jsonable_value(value.model_dump(), parents)
+        return jsonable_value(value.model_dump(), parents, as_input)
     if isinstance(value, collections.abc.Mapping):
-        return {key_text(key): jsonable_value(item, parents) for key, item in value.items()}
+        return {key_text(key, as_input): jsonable_value(item, parents, as_input) for key, item in value.items()}
     if isinstance(value, tuple) and hasattr(value, "_asdict"):
-        return jsonable_value(value._asdict(), parents)
+        return jsonable_value(value._asdict(), parents, as_input)
     if isinstance(value, LISTED_TYPES):
-        return [jsonable_value(item, parents) for item in in_order(value)]
+        return [jsonable_value(item, parents, as_input) for item in in_order(value)]
     known, plain = plain_data(value)
-    return jsonable_value(plain, parents) if known else well_formed(str(value))
+    return jsonable_value(plain, parents, as_input) if known else well_formed(str(value))
 
 
 def guess_suffix(content: bytes) -> str:
@@ -188,8 +193,8 @@ def in_order(value: Any) -> Any:
         return sorted(value, key=str)
 
 
-def key_text(key: Any) -> str:
-    return well_formed(str(key if isinstance(key, (str, tuple)) or key is None else to_jsonable(key)))
+def key_text(key: Any, as_input: bool = False) -> str:
+    return well_formed(str(key if isinstance(key, (str, tuple)) or key is None else to_jsonable(key, as_input)))
 
 
 def plain_data(value: Any) -> tuple[bool, Any]:

@@ -9,7 +9,7 @@ import sys
 from collections.abc import Iterator, Sequence
 from typing import Any, NoReturn
 
-from anyface.convert import choice_label, closest_name, duration_text
+from anyface.convert import choice_label, closest_name, duration_text, range_text
 from anyface.errors import ConversionError, Key
 from anyface.output import buffer_contents, to_json, to_line, to_text
 from anyface.params import COMMAND_LINE, CONTAINERS, Param, has_values
@@ -23,6 +23,7 @@ TEXT_FORMATS = {
     "datetime": "YYYY-MM-DDTHH:MM[:SS][Z or +HH:MM]",
     "time": "HH:MM[:SS]",
     "timedelta": "PT1H30M, 1:30:00 or seconds",
+    "range": "START:END[:STEP], END not included",
     "timezone": "Z or +HH:MM",
 }
 METAVARS = {"bytes": "FILE", "model": "JSON", "dict": "JSON", "tuple": "JSON", "any": "JSON", "list": "JSON"}
@@ -477,6 +478,8 @@ def item_text(item: Any) -> str:
         return str(item.isoformat())
     if hasattr(item, "total_seconds"):
         return duration_text(item)
+    if isinstance(item, range):
+        return range_text(item)
     if isinstance(item, (str, int, float)) or not isinstance(item, (dict, *CONTAINERS)):
         return choice_label(item)
     return to_json(item)

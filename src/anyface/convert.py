@@ -294,6 +294,27 @@ def read_file_bytes(text: str) -> bytes:
         raise ValueError(f"can't read {quoted(text)} ({error.strerror or error})") from None
 
 
+def to_range(value: Any) -> range:
+    if isinstance(value, range):
+        return value
+    if not isinstance(value, str):
+        raise TypeError(f"expected a range such as 1:10, got {quoted(value)}")
+    try:
+        parts = [int(part) for part in value.split(":")]
+    except ValueError:
+        parts = []
+    if len(parts) not in (2, 3):
+        raise ValueError(f"{quoted(value)} is not a range such as 1:10 or 1:10:2")
+    if len(parts) == 3 and parts[2] == 0:
+        raise ValueError("the step of a range can't be 0")
+    return range(*parts)
+
+
+def range_text(value: range) -> str:
+    text = f"{value.start}:{value.stop}"
+    return text if value.step == 1 else f"{text}:{value.step}"
+
+
 CONVERTERS: dict[str, Callable[[Any], Any]] = {
     "str": to_str,
     "int": to_int,
@@ -315,6 +336,7 @@ CONVERTERS: dict[str, Callable[[Any], Any]] = {
     "ipv6": ip_converter("IPv6Address", "an IPv6 address such as 2001:db8::1"),
     "ipv4network": ip_converter("IPv4Network", "an IPv4 network such as 192.0.2.0/24"),
     "ipv6network": ip_converter("IPv6Network", "an IPv6 network such as 2001:db8::/32"),
+    "range": to_range,
 }
 
 
