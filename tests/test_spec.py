@@ -7,6 +7,9 @@ from uuid import UUID
 
 import pytest
 
+from anyface.cli import describe
+from anyface.limits import Limits
+from anyface.params import Param
 from anyface.spec import ConversionError, UnsupportedTypeError, build_spec, convert_value
 
 
@@ -427,3 +430,17 @@ def test_wrong_default_type_emits_warning():
         return times
 
     build_spec(ok_none)
+
+
+def test_help_combines_limit_and_default_in_one_brackets():
+    both = Param("n", "float", float, default=0.2, limits=Limits(ge=0.1, le=0.5))
+    assert describe(both) == "(0.1 to 0.5, default: 0.2)"
+
+    only_limit = Param("n", "float", float, limits=Limits(ge=0.1, le=0.5))
+    assert describe(only_limit) == "(0.1 to 0.5)"
+
+    only_default = Param("n", "float", float, default=0.2)
+    assert describe(only_default) == "(default: 0.2)"
+
+    neither = Param("n", "float", float)
+    assert describe(neither) is None

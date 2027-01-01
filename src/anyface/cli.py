@@ -454,12 +454,11 @@ def describe(param: Param) -> str | None:
     limits = ", ".join(
         limit.summary() for limit in (param.limits, shown.limits if shown is not param else None) if limit
     )
-    if limits:
-        parts.append(f"({limits})")
     has_default = not param.required and param.default is not None and not param.is_secret
     default = default_text(param) if has_default and param.kind != "bool" and not param.variadic else ""
-    if default:
-        parts.append(f"(default: {default})")
+    meta = [part for part in (limits, f"default: {default}" if default else "") if part]
+    if meta:
+        parts.append(f"({', '.join(meta)})")
     return escape_help(" ".join(parts)) or None
 
 
