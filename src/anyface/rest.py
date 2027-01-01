@@ -56,6 +56,7 @@ def create_api(
     max_body: int = DEFAULT_MAX_UPLOAD_MB * MEGABYTE,
     allowed_hosts: Sequence[str] = (),
     allow_server_paths: bool = False,
+    version: str | None = None,
 ) -> Any:
     try:
         from fastapi import Depends, FastAPI
@@ -67,7 +68,7 @@ def create_api(
     if "*" in origins and token:
         raise ValueError("A wildcard CORS origin cannot be combined with a token; name each origin instead.")
 
-    api: Any = FastAPI(title=title)
+    api: Any = FastAPI(title=title, version=version) if version else FastAPI(title=title)
     if origins:
         from fastapi.middleware.cors import CORSMiddleware
 
@@ -539,6 +540,7 @@ def api_from(specs: list[FunctionSpec], title: str, options: ServerOptions, runn
         max_body=options.max_body,
         allowed_hosts=options.allowed_hosts,
         allow_server_paths=options.allow_server_paths,
+        version=options.version,
     )
 
 

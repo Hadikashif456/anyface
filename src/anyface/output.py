@@ -33,6 +33,7 @@ FILE_SIGNATURES = (
     (b"fLaC", ".flac"),
 )
 PLAIN_TYPES = (int, bool, type(None))
+TOO_DEEP = "the result is nested too deeply, so it can't be written as JSON"
 LISTED_TYPES = (
     collections.abc.Sequence,
     collections.abc.Set,
@@ -48,6 +49,13 @@ def buffer_contents(value: Any) -> Any:
 
 
 def to_jsonable(value: Any, parents: frozenset[int] = frozenset()) -> Any:
+    try:
+        return jsonable_value(value, parents)
+    except RecursionError:
+        raise ValueError(TOO_DEEP) from None
+
+
+def jsonable_value(value: Any, parents: frozenset[int]) -> Any:
     value = buffer_contents(value)
     if isinstance(value, (io.BytesIO, io.StringIO)):
         return well_formed(str(value))
@@ -60,7 +68,7 @@ def to_jsonable(value: Any, parents: frozenset[int] = frozenset()) -> Any:
     if CUSTOM_TYPES:
         known, formatted = format_custom(value)
         if known:
-            return to_jsonable(formatted, parents)
+            return jsonable_value(formatted, parents)
     if isinstance(value, float):
         return float(value) if math.isfinite(value) else None
     if isinstance(value, int):
@@ -80,17 +88,17 @@ def to_jsonable(value: Any, parents: frozenset[int] = frozenset()) -> Any:
         raise ValueError("the result contains itself, so it can't be written as JSON")
     parents = parents | {id(value)}
     if dataclasses.is_dataclass(value) and not isinstance(value, type):
-        return {field.name: to_jsonable(getattr(value, field.name), parents) for field in dataclasses.fields(value)}
+        return {field.name: jsonable_value(getattr(value, field.name), parents) for field in dataclasses.fields(value)}
     if hasattr(value, "model_dump") and not isinstance(value, type):
-        return to_jsonable(value.model_dump(), parents)
+        return jsonable_value(value.model_dump(), parents)
     if isinstance(value, collections.abc.Mapping):
-        return {key_text(key): to_jsonable(item, parents) for key, item in value.items()}
+        return {key_text(key): jsonable_value(item, parents) for key, item in value.items()}
     if isinstance(value, tuple) and hasattr(value, "_asdict"):
-        return to_jsonable(value._asdict(), parents)
+        return jsonable_value(value._asdict(), parents)
     if isinstance(value, LISTED_TYPES):
-        return [to_jsonable(item, parents) for item in in_order(value)]
+        return [jsonable_value(item, parents) for item in in_order(value)]
     known, plain = plain_data(value)
-    return to_jsonable(plain, parents) if known else well_formed(str(value))
+    return jsonable_value(plain, parents) if known else well_formed(str(value))
 
 
 def guess_suffix(content: bytes) -> str:
@@ -222,9 +230,16 @@ def to_line(value: Any) -> str:
     return to_json(value)
 
 
+def dump_json(value: Any, *, indent: int | None = None, separators: tuple[str, str] | None = None) -> str:
+    try:
+        return json.dumps(value, indent=indent, ensure_ascii=False, allow_nan=False, separators=separators)
+    except RecursionError:
+        raise ValueError(TOO_DEEP) from None
+
+
 def to_json(value: Any, compact: bool = False) -> str:
     separators = (",", ":") if compact else None
-    return json.dumps(to_jsonable(value), ensure_ascii=False, allow_nan=False, separators=separators)
+    return dump_json(to_jsonable(value), separators=separators)
 
 
 def to_text(value: Any) -> str | None:
@@ -235,5 +250,5 @@ def to_text(value: Any) -> str | None:
         return str(value)
     data = to_jsonable(value)
     if isinstance(data, (dict, list)):
-        return json.dumps(data, indent=2, ensure_ascii=False, allow_nan=False)
+        return dump_json(data, indent=2)
     return str(data)

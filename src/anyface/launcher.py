@@ -11,7 +11,10 @@ from typing import Any
 
 from anyface import __version__
 from anyface.app import App
+from anyface.convert import closest_name
 from anyface.spec import UnsupportedTypeError
+
+MAX_LISTED_FUNCTIONS = 10
 
 USAGE = "\n".join(
     [
@@ -65,7 +68,8 @@ def run_target(argv: list[str]) -> Any:
         for name in names:
             func = getattr(module, name, None)
             if not callable(func):
-                raise SystemExit(f"anyface: '{source}' has no function named '{name}'.")
+                available = [func.__name__ for func in public_functions(module)]
+                raise SystemExit(missing_function_message(source, name, available))
             try:
                 app(func)
             except (UnsupportedTypeError, ValueError) as error:
@@ -141,6 +145,20 @@ def load(source: str) -> ModuleType:
     sys.modules[module_name] = module
     spec.loader.exec_module(module)
     return module
+
+
+def missing_function_message(source: str, name: str, available: Sequence[str]) -> str:
+    message = f"anyface: '{source}' has no function named '{name}'."
+    if available:
+        shown = available[:MAX_LISTED_FUNCTIONS]
+        listed = ", ".join(shown)
+        if len(available) > len(shown):
+            listed += f", and {len(available) - len(shown)} more"
+        message += f" Available functions: {listed}."
+    match = closest_name(name, available)
+    if match is not None:
+        message += f" Did you mean '{match}'?"
+    return message
 
 
 def public_functions(module: ModuleType) -> list[Callable[..., Any]]:

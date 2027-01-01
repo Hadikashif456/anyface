@@ -5,10 +5,21 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ## [Unreleased]
 
 ### Added
+- The web form shows tables in a returned dictionary under their keys, each with its own CSV download.
+- The web form lists the five most recent runs from this browser, with their time and status.
+- Arabic, Hebrew, Persian and other right-to-left text is shown in the right direction in the web form.
+- Result tables in the web form say how many rows they have.
+- Date and date-time fields in the web form have buttons to fill in the local date or current date and time.
+- The web form shows upload progress for files totaling at least 1 MiB and keeps the form if the upload fails.
+- The web form shows the size of a returned picture in pixels.
+- Error messages in the web form have a Copy button.
+- Google- and NumPy-style docstring examples appear in CLI help and web forms.
+- The web form warns when selected files together exceed the request size limit, before uploading them.
 - `Fraction`, `complex`, `timezone`, `ZoneInfo`, `bytearray` and the four address and network types from `ipaddress` work as parameters.
 - `deque`, `OrderedDict`, `defaultdict` and `Counter` work as parameters, and the function gets the type it asked for.
 - The web form shows a list of dataclasses, Pydantic models or named tuples as a table with a CSV download, like a list of dicts.
 - Download links in the web form say the size of the file.
+- The web form offers files in a returned dict as downloads named after their keys, alongside other values.
 - Web addresses in text results and table cells of the web form are links that open in a new tab.
 - Web form checkbox lists with five or more choices have All and None buttons.
 - Web result tables have a Copy button that copies the displayed rows as tab-separated values for spreadsheets.
@@ -19,8 +30,23 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - Files can be dropped on the web form. The field that will take them is highlighted, and a file dropped anywhere else no longer replaces the page.
 - Result pages print with a white background, dark text and multi-page tables with repeated column headings.
 - `docs/cli.md` lists the exit codes of the command line.
+- A mistyped command, option or choice on the command line suggests the closest name, such as `Did you mean '--size'?`.
+- A mistyped function name after a colon, as in `anyface tools.py:reszie`, suggests the closest function and lists the available functions, such as `Did you mean 'resize'?`.
+- `App(title=..., version=...)` gives a tool's command line a `--version` option that prints its own version, and shows the same version on the REST API's OpenAPI page.
 
 ### Fixed
+- Names such as `maxWidth` and `userID` are split into words in the web form, as in "Max width" and "User ID".
+- A deeply nested result no longer ends in a long `RecursionError` traceback; every interface reports that it is nested too deeply.
+- Ctrl+C stops a command-line function quietly with exit status 130 instead of printing a `KeyboardInterrupt` traceback.
+- In a script with several functions, a mistake in an option shows the usage of that function.
+- A percent sign in a function's description is shown once in `--help`, not twice.
+- Cutting off CLI output, as in `tool.py | head -1`, no longer prints a `BrokenPipeError` traceback; the tool just stops.
+- The web form keeps a line break at the start of a result or of a text box.
+- Validation messages from Pydantic `ValueError` and `AssertionError` validators no longer start with `Value error, ` or `Assertion failed, `.
+- The web form keeps empty items and line breaks in the default of a list.
+- When the server is busy, the web form keeps typed values except secrets and asks users to reselect uploaded files.
+- Reloading a quick web result shows the saved result without running the function again.
+- After a run, the web form moves to the result or the error instead of the first field.
 - Empty ZIP archives returned as bytes download as `result.zip` instead of `result.bin`.
 - Returned MP3, OGG, FLAC and MP4 bytes download as `result.mp3`, `result.ogg`, `result.flac` and `result.mp4` instead of `result.bin`.
 - Returned SVG, BMP and gzip bytes download as `result.svg`, `result.bmp` and `result.gz` instead of `result.bin`, and the web form shows the SVG and BMP as pictures.

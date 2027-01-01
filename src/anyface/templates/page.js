@@ -1,5 +1,6 @@
 
 (function () {
+  var UPLOAD_PROGRESS_BYTES = 1024 * 1024;
   var POLL_MS = 700;
   var FAILURES_ALLOWED = 20;
 
@@ -19,15 +20,61 @@
     button.setAttribute("aria-disabled", "true");
     button.dataset.label = button.textContent;
     button.textContent = button.dataset.busy;
+    var form = event.target;
+    if (selectedBytes(form) < UPLOAD_PROGRESS_BYTES) return;
+    event.preventDefault();
+    upload(form, button);
   });
 
-  window.addEventListener("pageshow", function () {
-    document.querySelectorAll("button[data-label]").forEach(function (button) {
-      button.removeAttribute("aria-disabled");
-      button.textContent = button.dataset.label;
-      delete button.dataset.label;
+  function selectedBytes(form) {
+    var total = 0;
+    form.querySelectorAll('input[type="file"]').forEach(function (field) {
+      Array.from(field.files).forEach(function (file) { total += file.size; });
     });
+    return total;
+  }
+
+  function resetButton(button) {
+    button.removeAttribute("aria-disabled");
+    button.textContent = button.dataset.label;
+    delete button.dataset.label;
+  }
+
+  window.addEventListener("pageshow", function () {
+    document.querySelectorAll("button[data-label]").forEach(resetButton);
+    document.querySelectorAll(".upload-status").forEach(function (status) { status.textContent = ""; });
   });
+
+  function upload(form, button) {
+    var request = new XMLHttpRequest();
+    var status = form.querySelector(".upload-status");
+    status.textContent = "Uploading...";
+    request.open("POST", form.action);
+    request.upload.onprogress = function (event) {
+      if (event.lengthComputable && event.total) {
+        status.textContent = "Uploading " + Math.floor(100 * event.loaded / event.total) + "%";
+      }
+    };
+    request.upload.onload = function () {
+      status.textContent = "Upload complete. Running...";
+    };
+    function failed() {
+      resetButton(button);
+      status.textContent = "Upload failed. Check your connection and try again.";
+    }
+    request.onerror = request.onabort = request.ontimeout = failed;
+    request.onload = function () {
+      if (request.status < 200 || request.status >= 300) {
+        resetButton(button);
+        status.textContent = "Upload failed (HTTP " + request.status + ").";
+      } else if (request.responseURL !== form.action) {
+        location.assign(request.responseURL);
+      } else {
+        show(request.responseText);
+      }
+    };
+    request.send(new FormData(form));
+  }
 
   function draggingFiles(event) {
     return Boolean(event.dataTransfer) && Array.from(event.dataTransfer.types).includes("Files");
@@ -58,8 +105,22 @@
   }
 
   document.addEventListener("change", function (event) {
-    var note = event.target.type === "file" && event.target.parentNode.querySelector(".drop-note");
+    var input = event.target;
+    if (input.type !== "file" || !input.form) return;
+    var note = input.parentNode.querySelector(".drop-note");
     if (note) note.remove();
+    var form = input.form;
+    if (!form.querySelector("button[data-label]")) form.querySelector(".upload-status").textContent = "";
+    var total = selectedBytes(form);
+    form.querySelectorAll('input[type="file"]').forEach(function (field) {
+      field.setCustomValidity("");
+      field.parentNode.querySelector(".upload-warning").textContent = "";
+    });
+    if (total > Number(form.dataset.maxBytes)) {
+      var message = "Selected files exceed the " + form.dataset.maxMb + " MB request limit.";
+      input.setCustomValidity(message);
+      input.parentNode.querySelector(".upload-warning").textContent = message;
+    }
   });
 
   document.addEventListener("dragover", function (event) {
@@ -143,9 +204,75 @@
     });
   }
 
+  function localDateValue(input) {
+    var now = new Date();
+    function pad(value) { return String(value).padStart(2, "0"); }
+    var date = now.getFullYear() + "-" + pad(now.getMonth() + 1) + "-" + pad(now.getDate());
+    if (input.type === "date") return date;
+    return date + "T" + pad(now.getHours()) + ":" + pad(now.getMinutes()) + ":" + pad(now.getSeconds());
+  }
+
+  function isWithinDateLimits(input, value) {
+    var check = document.createElement("input");
+    check.type = input.type;
+    check.min = input.min;
+    check.max = input.max;
+    check.step = input.step;
+    check.value = value;
+    return !check.validity.rangeUnderflow && !check.validity.rangeOverflow;
+  }
+
+  function showTodayButtons() {
+    document.querySelectorAll("button[data-fill-today]").forEach(function (button) {
+      if (button.dataset.ready) return;
+      var input = button.parentNode.querySelector("input");
+      if (!input) {
+        button.remove();
+        return;
+      }
+
+      var value = localDateValue(input);
+      if (!isWithinDateLimits(input, value)) {
+        button.remove();
+        return;
+      }
+
+      button.dataset.ready = "true";
+      button.hidden = false;
+      button.addEventListener("click", function () {
+        var current = localDateValue(input);
+        if (!isWithinDateLimits(input, current)) {
+          button.remove();
+          return;
+        }
+        input.value = current;
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+        input.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+    });
+  }
+
   function showCopyButtons() {
     document.querySelectorAll(".output button.copy").forEach(function (button) {
       button.hidden = false;
+    });
+  }
+
+  function showImageDimensions() {
+    document.querySelectorAll(".result .file img").forEach(function (image) {
+      var note = image.parentNode.querySelector(".file-dimensions");
+      if (!note) return;
+
+      function update() {
+        var width = image.naturalWidth;
+        var height = image.naturalHeight;
+        if (!width || !height) return;
+        note.textContent = width + " x " + height + " px";
+        note.hidden = false;
+      }
+
+      image.addEventListener("load", update);
+      if (image.complete) update();
     });
   }
 
@@ -186,6 +313,10 @@
     document.querySelector("main").replaceWith(next.querySelector("main"));
     showCopyButtons();
     showChecklistActions();
+    showTodayButtons();
+    showImageDimensions();
+    var invalid = document.querySelector("[aria-invalid]");
+    if (invalid) invalid.focus();
     var result = document.querySelector(".result");
     if (result) {
       result.tabIndex = -1;
@@ -195,5 +326,7 @@
 
   showCopyButtons();
   showChecklistActions();
+  showTodayButtons();
+  showImageDimensions();
   follow(0);
 })();

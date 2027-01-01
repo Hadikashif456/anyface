@@ -44,9 +44,9 @@ def web_asgi(web: WebApp) -> Callable[[Any, Receive, Send], Awaitable[None]]:
 
         response = web.guard(method, path, headers)
         if response is None and method == "POST":
-            response = await receive_form(web, path, headers, receive)
+            response = await receive_form(web, path, headers, receive, scope.get("scheme") == "https")
         elif response is None and method == "GET":
-            found = await asyncio.to_thread(web.handle_get, path)
+            found = await asyncio.to_thread(web.handle_get, path, headers.get("Cookie", ""))
             response = asked_part(found, headers if scope["method"] == "GET" else {})
         elif response is None:
             response = message_page(405, "Not allowed", "The web form only answers GET and POST.")
@@ -55,7 +55,7 @@ def web_asgi(web: WebApp) -> Callable[[Any, Receive, Send], Awaitable[None]]:
     return application
 
 
-async def receive_form(web: WebApp, path: str, headers: Any, receive: Receive) -> Response:
+async def receive_form(web: WebApp, path: str, headers: Any, receive: Receive, secure: bool = False) -> Response:
     limit = web.body_limit(path)
     length = body_length(headers.get("Content-Length"))
     if length is None:
@@ -76,7 +76,9 @@ async def receive_form(web: WebApp, path: str, headers: Any, receive: Receive) -
             return web.too_large(path)
         form.feed(chunk)
         if not message.get("more_body"):
-            return await asyncio.to_thread(web.submit, path, form, is_https(headers.get("Origin")))
+            return await asyncio.to_thread(
+                web.submit, path, form, secure or is_https(headers.get("Origin")), headers.get("Cookie", "")
+            )
 
 
 async def send_response(send: Send, response: Response, with_body: bool) -> None:
