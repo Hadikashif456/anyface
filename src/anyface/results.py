@@ -180,7 +180,10 @@ def table_block(rows: list[dict[Any, Any]]) -> str:
     else:
         unit = "row" if len(rows) == 1 else "rows"
         note = f'<p class="table-note" dir="auto">{len(rows)} {unit}.</p>'
-    table = f'<div class="table-wrap"><table><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table></div>{note}'
+    table = (
+        '<div class="table-wrap" tabindex="0" role="region" aria-label="Result table">'
+        f"<table><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table></div>{note}"
+    )
     return output_block(table_delimited(shown, "\t"), table)
 
 

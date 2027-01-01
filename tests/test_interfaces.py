@@ -2596,3 +2596,7 @@ def test_cli_accepts_underscore_function_name(capsys):
         app.run(["add_images", "--help"], prog="math")
     assert stopped.value.code == 0
     assert "usage: math add-images" in capsys.readouterr().out
+
+
+def test_a_result_table_can_be_scrolled_with_the_keyboard():
+    assert '<div class="table-wrap" tabindex="0" role="region" aria-label="Result table">' in table_block([{"a": 1}])
