@@ -120,6 +120,49 @@ def test_fish_completes_a_single_function_after_its_first_value(tmp_path, capsys
     assert sorted(line.split("\t")[0] for line in run.stdout.splitlines()) == sorted(offered.split()), run.stderr
 
 
+def test_completion_offers_version_only_when_the_app_has_one(tmp_path, capsys):
+    app = App(version="2.1")
+
+    @app
+    def resize(image: Path):
+        pass
+
+    @app
+    def convert(image: Path):
+        pass
+
+    for shell in ("bash", "zsh", "fish", "powershell"):
+        app.run(["--completion", shell], prog="tool.py")
+        assert capsys.readouterr().out.count("--version") == 1, shell
+        tool().run(["--completion", shell], prog="tool.py")
+        assert "--version" not in capsys.readouterr().out, shell
+
+    @app
+    def release(version: str = "1"):
+        pass
+
+    for shell in ("bash", "zsh", "fish", "powershell"):
+        app.run(["--completion", shell], prog="tool.py")
+        assert capsys.readouterr().out.count("--version") == 2, shell
+
+    single = App(version="2.1")
+
+    @single
+    def stamp(version: str = "1"):
+        pass
+
+    single.run(["--completion", "bash"], prog="tool.py")
+    text = capsys.readouterr().out
+    assert text.count("--version") == 1
+    path = tmp_path / "completion.bash"
+    path.write_text(text, encoding="utf-8")
+    if shutil.which("bash") and sys.platform != "win32":
+        run = subprocess.run(
+            ["bash", "-c", BASH_HARNESS, "bash", path, "tool.py", "--v"], capture_output=True, text=True
+        )
+        assert run.stdout.split() == ["--version"], run.stderr
+
+
 def test_completion_scripts_leave_out_unsafe_choices_and_name_the_program(tmp_path, capsys):
     for shell in ("bash", "zsh", "fish", "powershell"):
         text = script(tmp_path, capsys, shell).read_text(encoding="utf-8")

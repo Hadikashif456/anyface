@@ -8,7 +8,7 @@ from urllib.parse import quote
 
 from anyface.cli import Parser, add_all, item_text, positional_names, read_values
 from anyface.errors import ConversionError
-from anyface.output import to_json, to_jsonable
+from anyface.output import dump_json, to_json, to_jsonable
 from anyface.params import Param
 from anyface.shell import shell_line
 from anyface.spec import FunctionSpec, option_name
@@ -94,8 +94,10 @@ def written_words(param: Param, value: Any) -> list[str]:
 
 
 def structured_text(value: Any) -> str:
-    plain = to_jsonable(value)
-    return plain if isinstance(plain, str) else to_json(value) if isinstance(plain, (dict, list)) else item_text(value)
+    plain = to_jsonable(value, as_input=True)
+    return (
+        plain if isinstance(plain, str) else dump_json(plain) if isinstance(plain, (dict, list)) else item_text(value)
+    )
 
 
 def same_value(first: Any, second: Any) -> bool:
@@ -131,7 +133,7 @@ def curl_command(
     token_env: str | None = None,
     powershell: bool = False,
 ) -> str:
-    body = json.dumps(to_jsonable({name: value for name, value in values.items()}))
+    body = json.dumps(to_jsonable(dict(values), as_input=True))
     if powershell:
         body = body.replace("|", "\\u007c").replace("%", "\\u0025")
     program = "curl.exe" if powershell else "curl"

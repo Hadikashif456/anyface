@@ -52,7 +52,8 @@ def test_the_web_form_sends_the_asked_part_of_a_download():
             response = connection.getresponse()
             return response, response.read()
 
-        _, page = ask("POST", "/run/sound", {"Content-Type": "application/x-www-form-urlencoded"})
+        posted, _ = ask("POST", "/run/sound", {"Content-Type": "application/x-www-form-urlencoded"})
+        _, page = ask("GET", posted.getheader("Location"), {})
         link = download_link(page.decode())
         for headers, status, body, span in RANGES:
             response, received = ask("GET", link, headers)

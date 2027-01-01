@@ -91,9 +91,12 @@ class Execution:
                 raise RunCancelled("this run was stopped") from None
             raise
         except KeyboardInterrupt:
-            task.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                loop.run_until_complete(task)
+            if not task.done():
+                task.cancel()
+                with contextlib.suppress(asyncio.CancelledError):
+                    loop.run_until_complete(task)
+            elif not task.cancelled():
+                task.exception()
             raise
         finally:
             with self.lock:

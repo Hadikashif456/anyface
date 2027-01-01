@@ -7,6 +7,7 @@ from contextlib import closing
 from html import unescape
 
 import pytest
+from web_helpers import post_form
 
 from anyface import App
 from anyface.web import WebApp
@@ -86,8 +87,8 @@ def shown_commands(monkeypatch, form, **options):
     exec(SCRIPT.replace("app.run()", ""), namespace)
     specs = list(namespace["app"].specs.values())
     with closing(WebApp(specs, "Tools", command=["python", "app.py"], **options)) as web:
-        page = web.handle_post("/run/order", "application/x-www-form-urlencoded", form).body.decode()
-    return page, [unescape(block) for block in re.findall(r"<pre>(.*?)</pre>", page, re.S)[1:]]
+        page = post_form(web, "/run/order", "application/x-www-form-urlencoded", form).body.decode()
+    return page, [unescape(block) for block in re.findall(r'<pre dir="(?:auto|ltr)">(.*?)</pre>', page, re.S)[1:]]
 
 
 @on_windows

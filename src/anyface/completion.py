@@ -24,9 +24,13 @@ class Words:
         return self.options + self.positional
 
 
-def completion_script(specs: list[FunctionSpec], prog: str, shell: str, server_options: list[str]) -> str:
+def completion_script(
+    specs: list[FunctionSpec], prog: str, shell: str, server_options: list[str], version: str | None = None
+) -> str:
     commands = {"" if len(specs) == 1 else spec.cli_name: command_words(spec) for spec in specs}
     top = commands[""].all if len(specs) == 1 else [*commands, "--help"]
+    if version and "--version" not in top:
+        top = [*top, "--version"]
     commands[""] = Words(options=[*top, *SERVER_FLAGS], values=commands.get("", Words()).values)
     commands[SERVE] = Words(options=server_options)
     if shell == "bash":

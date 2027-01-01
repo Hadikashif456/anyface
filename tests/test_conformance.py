@@ -11,6 +11,7 @@ from typing import Annotated, Literal
 from urllib.parse import urlencode
 
 import pytest
+from web_helpers import post_form
 
 from anyface import App, Limits
 from anyface.output import to_json, to_jsonable
@@ -59,7 +60,7 @@ class Everywhere:
     def web(self, fields: list[tuple[str, str]]):
         with closing(WebApp([self.spec], "Tool")) as web:
             body = urlencode(fields).encode()
-            page = web.handle_post(f"/run/{self.name}", "application/x-www-form-urlencoded", body)
+            page = post_form(web, f"/run/{self.name}", "application/x-www-form-urlencoded", body)
             if b'class="field-error"' in page.body:
                 return BLOCKED
             (job,) = web.jobs.values()
@@ -110,6 +111,10 @@ def echo_lists(names: list[str], scores: list[int]) -> dict:
 
 def echo_moment(day: date, length: timedelta = timedelta(minutes=5), price: Decimal = Decimal("1.50")) -> list:
     return [day, length, price]
+
+
+def echo_range(rows: range = range(1, 4)) -> list:
+    return [type(rows).__name__, rows.start, rows.stop, rows.step]
 
 
 def echo_pairs(counts: dict[str, int], corner: tuple[int, int] = (1, 2)) -> dict:
@@ -165,6 +170,12 @@ CASES = [
         {"day": "2026-12-28", "length": "PT1H"},
         ["2026-12-28", "PT1H", "1.50"],
     ),
+    (echo_range, ["--rows", "1:10"], [("rows", "1:10")], {"rows": "1:10"}, ["range", 1, 10, 1]),
+    (echo_range, ["--rows", "1:10:2"], [("rows", "1:10:2")], {"rows": "1:10:2"}, ["range", 1, 10, 2]),
+    (echo_range, ["--rows=-5:5"], [("rows", "-5:5")], {"rows": "-5:5"}, ["range", -5, 5, 1]),
+    (echo_range, [], [("rows", "1:4")], {}, ["range", 1, 4, 1]),
+    (echo_range, ["--rows", "1:10:0"], [("rows", "1:10:0")], {"rows": "1:10:0"}, BLOCKED),
+    (echo_range, ["--rows", "5"], [("rows", "5")], {"rows": 5}, BLOCKED),
     (echo_moment, ["28/12/2026"], [("day", "28/12/2026")], {"day": "28/12/2026"}, BLOCKED),
     (
         echo_pairs,
@@ -245,3 +256,95 @@ def test_a_result_that_contains_itself_is_a_clear_error():
     loop.append(loop)
     with pytest.raises(ValueError, match="contains itself"):
         to_json(loop)
+
+
+def test_a_very_deep_result_is_a_clear_error_in_every_interface(tmp_path, capsys):
+    import subprocess
+    import sys
+    import textwrap
+    from html import unescape
+
+    from fastapi.testclient import TestClient
+
+    from anyface.mcp_server import create_mcp
+    from anyface.rest import create_api
+
+    def make_deep(depth: int = 2000):
+        nested: object = 1
+        for _ in range(depth):
+            nested = [nested]
+        return nested
+
+    with pytest.raises(ValueError, match="nested too deeply"):
+        to_json(make_deep())
+
+    app = App()
+
+    @app
+    def deep() -> object:
+        return make_deep()
+
+    @app
+    def stream_deep():
+        yield make_deep()
+
+    @app
+    def ok() -> str:
+        return "still alive"
+
+    with pytest.raises(SystemExit) as cli_exit:
+        app.run(["deep"], prog="tool")
+    assert "nested too deeply" in str(cli_exit.value)
+
+    with pytest.raises(SystemExit) as stream_exit:
+        app.run(["stream-deep"], prog="tool")
+    assert stream_exit.value.code == 1
+    assert "nested too deeply" in capsys.readouterr().err
+
+    script = tmp_path / "deep_tool.py"
+    script.write_text(
+        textwrap.dedent(
+            """
+            from anyface import App
+
+            app = App()
+
+
+            @app
+            def deep() -> object:
+                nested = 1
+                for _ in range(2000):
+                    nested = [nested]
+                return nested
+
+
+            app.run()
+            """
+        ),
+        encoding="utf-8",
+    )
+    proc = subprocess.run([sys.executable, str(script)], capture_output=True, text=True, timeout=30, check=False)
+    assert proc.returncode == 1
+    assert "nested too deeply" in proc.stderr
+    assert "Traceback" not in proc.stderr and "RecursionError" not in proc.stderr
+
+    specs = list(app.specs.values())
+    with closing(WebApp(specs, "Tools")) as web:
+        bad = post_form(web, "/run/deep", "application/x-www-form-urlencoded", b"").body.decode()
+        assert "nested too deeply" in unescape(bad)
+        good = post_form(web, "/run/ok", "application/x-www-form-urlencoded", b"").body.decode()
+        assert "still alive" in good
+
+    client = TestClient(create_api(specs, "Tools"), base_url="http://localhost")
+    bad_api = client.post("/deep", json={})
+    assert bad_api.status_code == 500
+    assert "nested too deeply" in bad_api.json()["detail"]
+    good_api = client.post("/ok", json={})
+    assert good_api.status_code == 200 and good_api.json() == {"result": "still alive"}
+
+    server = create_mcp(specs, "Tools")
+    with pytest.raises(Exception) as mcp_err:
+        asyncio.run(server.call_tool("deep", {}))
+    assert "nested too deeply" in str(mcp_err.value)
+    good_mcp = asyncio.run(server.call_tool("ok", {}))
+    assert "still alive" in str(good_mcp)
