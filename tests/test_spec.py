@@ -414,3 +414,16 @@ def test_a_default_that_is_not_a_choice_warns_and_still_registers():
 
     with pytest.warns(UserWarning, match="'color'"):
         build_spec(bad_enum)
+
+
+def test_wrong_default_type_emits_warning():
+    def repeat(times: int = "three") -> int:  # type: ignore[assignment]
+        return times  # type: ignore[return-value]
+
+    with pytest.warns(UserWarning, match="times.*'three'"):
+        build_spec(repeat)
+
+    def ok_none(times: int | None = None) -> int | None:
+        return times
+
+    build_spec(ok_none)

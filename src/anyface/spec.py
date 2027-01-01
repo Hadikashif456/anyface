@@ -168,6 +168,7 @@ def build_spec(
     check_limits_can_be_met(name, params)
     warn_default_outside_limits(name, params)
     warn_default_not_a_choice(name, params)
+    warn_default_of_wrong_type(name, params)
     is_generator = inspect.isgeneratorfunction(target)
     is_async_generator = inspect.isasyncgenfunction(target)
     return FunctionSpec(
@@ -312,6 +313,20 @@ def warn_default_not_a_choice(function: str, params: list[Param]) -> None:
                 f"{', '.join(param.choice_labels)}, so the web form can't show it.",
                 stacklevel=2,
             )
+
+
+def warn_default_of_wrong_type(function: str, params: list[Param]) -> None:
+    for param in params:
+        if param.kind not in ("int", "float", "str", "bool") or param.default is EMPTY or param.default is None:
+            continue
+        try:
+            param.convert(param.default)
+        except ConversionError:
+            if param.limits is None or not param.limits.problem(param.default):
+                warnings.warn(
+                    f"{function}(): the default of '{param.name}' ({param.default!r}) is not {param.words()}.",
+                    stacklevel=2,
+                )
 
 
 def check_limits_can_be_met(function: str, params: list[Param]) -> None:
