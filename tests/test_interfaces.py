@@ -17,7 +17,7 @@ from web_helpers import post_form
 from anyface import App, Limits, register_type
 from anyface.convert import closest_name
 from anyface.forms import FormState, render_inputs
-from anyface.results import file_block, output_block, text_block
+from anyface.results import file_block, output_block, result_parts, text_block
 from anyface.web import WebApp
 
 
@@ -416,6 +416,91 @@ def test_web_form_shows_rows_of_dicts_and_dataframes_as_tables():
 
         # Rows with different keys stay plain JSON.
         assert "<table>" not in post_form(web, "/run/ragged", "application/x-www-form-urlencoded", b"").body.decode()
+
+
+@pytest.mark.parametrize("extra", [{}, {"scores": [{"score": 8}]}, {"notes.txt": b"hello"}])
+def test_web_dict_tables_have_headings_and_separate_downloads(extra):
+    app = App()
+
+    @app
+    def report() -> dict:
+        return {"total": 2, "rows": [{"name": "Ada"}, {"name": "Grace"}], **extra}
+
+    with closing(WebApp(list(app.specs.values()), "Tools")) as web:
+        page = post_form(web, "/run/report", "application/x-www-form-urlencoded", b"").body.decode()
+        assert '"total": 2' in unescape(page)
+        assert page.count("<table>") == (2 if "scores" in extra else 1)
+        assert page.index(">rows</h3>") < page.index("<table>")
+        links = re.findall(r'href="(/download/[^"]+)" download="([^"]+)"', page)
+        files = {name: web.handle_get(url).file.read_bytes() for url, name in links}
+        assert files["rows.csv"].decode("utf-8-sig").splitlines() == ["name", "Ada", "Grace"]
+        if "scores" in extra:
+            assert ">scores</h3>" in page
+            assert files["scores.csv"].decode("utf-8-sig").splitlines() == ["score", "8"]
+        if "notes.txt" in extra:
+            assert files["notes.txt"] == b"hello"
+
+
+def test_web_dict_tables_only_split_the_first_level():
+    result = {"count": 1, "nested": {"rows": [{"id": 1}]}}
+    assert result_parts(result, lambda *_: pytest.fail("unexpected download")) == text_block(result)
+
+
+def test_web_dict_with_very_many_tables_is_shown_as_json():
+    result = {f"customer {number}": [{"id": number}] for number in range(21)}
+    assert result_parts(result, lambda *_: pytest.fail("unexpected download")) == text_block(result)
+    names = []
+    result.popitem()
+    page = result_parts(result, lambda contents, name: (names.append(name) or "/download/x", name))
+    assert page.count("<table>") == len(names) == 20
+
+
+def test_web_dict_tables_use_readable_names_and_escape_headings():
+    app = App()
+
+    @app
+    def report() -> dict:
+        return {"": [{"n": 1}], "  ": [{"n": 2}], "<rows>": [{"n": 3}]}
+
+    with closing(WebApp(list(app.specs.values()), "Tools")) as web:
+        page = post_form(web, "/run/report", "application/x-www-form-urlencoded", b"").body.decode()
+        assert re.findall(r'<h3 dir="auto">(.*?)</h3>', page) == ["Table 1", "Table 2", "&lt;rows&gt;"]
+        assert 'download="Table 1.csv"' in page and 'download="Table 2.csv"' in page
+
+
+def test_web_dict_records_do_not_call_unrelated_frame_methods():
+    from collections import UserDict
+    from dataclasses import dataclass
+
+    @dataclass
+    class Record:
+        count: int
+
+        def to_dict(self, **kwargs):
+            raise KeyError("not a data frame")
+
+    class Metadata(UserDict):
+        def to_dict(self, **kwargs):
+            pytest.fail("a mapping is not a data frame")
+
+    result = {"record": Record(2), "metadata": Metadata(source="survey")}
+    assert result_parts(result, lambda *_: pytest.fail("unexpected download")) == text_block(result)
+
+
+def test_web_dict_tables_keep_downloads_separate_after_filename_cleanup():
+    app = App()
+
+    @app
+    def report() -> dict:
+        return {"rows": [{"n": 1}], "other/rows": [{"n": 2}]}
+
+    with closing(WebApp(list(app.specs.values()), "Tools")) as web:
+        page = post_form(web, "/run/report", "application/x-www-form-urlencoded", b"").body.decode()
+        urls = re.findall(r'href="(/download/[^"]+)" download="rows.csv"', page)
+        assert [web.handle_get(url).file.read_bytes().decode("utf-8-sig").splitlines() for url in urls] == [
+            ["n", "1"],
+            ["n", "2"],
+        ]
 
 
 def test_web_csv_includes_all_rows_and_protects_spreadsheet_text():

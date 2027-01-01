@@ -5,6 +5,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ## [Unreleased]
 
 ### Added
+- The web form shows tables in a returned dictionary under their keys, each with its own CSV download.
 - The web form lists the five most recent runs from this browser, with their time and status.
 - Arabic, Hebrew, Persian and other right-to-left text is shown in the right direction in the web form.
 - Result tables in the web form say how many rows they have.
