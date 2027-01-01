@@ -158,6 +158,31 @@ def test_live_page_lists_the_latest_items_of_a_running_generator():
         assert "<h2>Running</h2>" not in page and "last" in page
 
 
+@pytest.mark.parametrize(
+    ("function_limit", "server_limit", "shown"),
+    [
+        (10, None, "Stops after 10 seconds."),
+        (None, 20, "Stops after 20 seconds."),
+        (30, 20, "Stops after 20 seconds."),
+        (None, None, None),
+    ],
+)
+def test_running_page_says_how_long_a_function_may_run(function_limit, server_limit, shown):
+    release = threading.Event()
+
+    def wait():
+        release.wait(10)
+
+    app = App()
+    app(wait, timeout=function_limit)
+    with closing(WebApp(list(app.specs.values()), "Tool", runner=Runner(timeout=server_limit))) as web:
+        web.wait_seconds = 0.2
+        address = dict(web.handle_post("/run/wait", FORM, b"").headers)["Location"]
+        page = web.handle_get(address).body.decode()
+        assert (shown in page) if shown else ("Stops after" not in page)
+        release.set()
+
+
 def test_a_busy_or_slow_server_says_so():
     release = threading.Event()
 

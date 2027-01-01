@@ -502,10 +502,12 @@ class WebApp:
             status = progress_text(done, total, message)
         back = back_header(self.root) if len(self.specs) > 1 else ""
         name = title_case(job.spec.name)
+        limits = [limit for limit in (job.spec.timeout, self.runner.timeout) if limit]
+        stops = f'<p class="help">Stops after {min(limits):g} seconds.</p>' if limits else ""
         body = (
             f'{back}<h1 dir="auto">{escape(name)}</h1>'
             f'<section class="card result running" data-live><h2>Running</h2>{bar}'
-            f'<p class="status" role="status" dir="auto">{escape(status)}</p>{live_items(run.items)}'
+            f'<p class="status" role="status" dir="auto">{escape(status)}</p>{live_items(run.items)}{stops}'
             f'<p class="help elapsed">{elapsed} This page updates by itself.</p></section>'
             f"<script>{PAGE_SCRIPT}</script>"
         )
