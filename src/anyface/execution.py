@@ -95,6 +95,8 @@ class Execution:
                 task.cancel()
                 with contextlib.suppress(asyncio.CancelledError):
                     loop.run_until_complete(task)
+            elif not task.cancelled():
+                task.exception()
             raise
         finally:
             with self.lock:
