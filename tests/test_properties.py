@@ -1,9 +1,11 @@
 import csv
 import io
 import json
+import re
 import shlex
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
+from html import escape
 from pathlib import Path
 from typing import Literal
 
@@ -19,7 +21,7 @@ from anyface.cli import build_parser, item_text, read_values  # noqa: E402
 from anyface.commands import cli_command  # noqa: E402
 from anyface.output import to_json, to_jsonable  # noqa: E402
 from anyface.params import build_param  # noqa: E402
-from anyface.results import table_csv  # noqa: E402
+from anyface.results import linked_text, table_csv  # noqa: E402
 from anyface.schema import fits, json_schema  # noqa: E402
 from anyface.uploads import Folder, FormError, FormReader, safe_filename  # noqa: E402
 
@@ -193,3 +195,56 @@ def test_table_csv_roundtrips_through_csv_reader(table):
     data = table_csv(rows)
     parsed = list(csv.reader(io.StringIO(data.decode("utf-8-sig"), newline="")))
     assert parsed == [headers] + [[expected for _, expected in row] for row in table]
+
+
+address_bits = st.sampled_from(
+    [
+        "https://",
+        "http://",
+        "HTTPS://",
+        "://",
+        "www.",
+        "example.com",
+        "/a",
+        ".",
+        "?",
+        "#",
+        "&",
+        "&amp;",
+        "=",
+        "(",
+        ")",
+        "[",
+        "]",
+        "{",
+        "}",
+        "<",
+        ">",
+        '"',
+        "'",
+        ",",
+        ";",
+        ":",
+        "!",
+        " ",
+        "\n",
+        "\\",
+        "a",
+        "9",
+    ]
+)
+address_text = st.lists(address_bits, max_size=20).map("".join)
+
+
+@fast
+@given(address_text)
+def test_linked_text_only_adds_safe_http_links_and_preserves_text(text):
+    written = linked_text(text)
+    tags = re.findall(r"<[^>]*>", written)
+    for tag in tags:
+        assert tag == "</a>" or re.fullmatch(
+            r'<a href="https?://[^"]+" target="_blank" rel="noopener noreferrer">',
+            tag,
+            re.IGNORECASE,
+        ), tag
+    assert re.sub(r"<[^>]*>", "", written) == escape(text)
