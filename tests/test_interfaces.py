@@ -17,7 +17,7 @@ from web_helpers import post_form
 from anyface import App, Limits, register_type
 from anyface.convert import closest_name
 from anyface.forms import FormState, render_inputs, title_case
-from anyface.results import file_block, output_block, result_parts, text_block
+from anyface.results import file_block, output_block, result_parts, table_block, table_csv, text_block
 from anyface.web import WebApp
 
 
@@ -547,6 +547,22 @@ def test_web_form_shows_rows_of_dicts_and_dataframes_as_tables():
 
         # Rows with different keys stay plain JSON.
         assert "<table>" not in post_form(web, "/run/ragged", "application/x-www-form-urlencoded", b"").body.decode()
+
+
+@pytest.mark.parametrize("name", ["", "   "])
+def test_a_column_without_a_name_gets_a_gray_heading(name):
+    shown = table_block([{name: 1, "price": 2}])
+    assert '<th scope="col" dir="auto" class="number no-name">(no name)</th>' in shown
+    assert '<th scope="col" dir="auto" class="number">price</th>' in shown
+    assert f"{name}\tprice\r\n1\t2\r\n</pre>" in shown
+    assert table_csv([{name: 1, "price": 2}]).decode("utf-8-sig") == f"{name},price\r\n1,2\r\n"
+    assert '<th scope="col" dir="auto" class="no-name">(no name)</th>' in table_block([{name: "x"}])
+
+
+def test_a_column_that_is_really_called_no_name_looks_like_any_other():
+    shown = table_block([{"(no name)": "x"}])
+    assert '<th scope="col" dir="auto">(no name)</th>' in shown
+    assert "no-name" not in shown
 
 
 @pytest.mark.parametrize("extra", [{}, {"scores": [{"score": 8}]}, {"notes.txt": b"hello"}])

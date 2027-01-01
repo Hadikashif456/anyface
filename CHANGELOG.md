@@ -36,6 +36,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - `App(title=..., version=...)` gives a tool's command line a `--version` option that prints its own version, and shows the same version on the REST API's OpenAPI page.
 
 ### Fixed
+- A result table shows a gray "(no name)" above a column without a name, so people and screen readers notice it.
 - Sending `GET` (or another non-`POST` method) to a REST API function still answers 405 with `Allow: POST`, and now says to use `POST` with JSON and points to the docs.
 - Names such as `maxWidth` and `userID` are split into words in the web form, as in "Max width" and "User ID".
 - A deeply nested result no longer ends in a long `RecursionError` traceback; every interface reports that it is nested too deeply.

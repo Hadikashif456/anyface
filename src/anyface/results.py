@@ -147,13 +147,17 @@ def table_csv(rows: list[dict[Any, Any]]) -> bytes:
     return table_delimited(rows, ",").encode("utf-8-sig")
 
 
+def table_heading(key: Any, numeric: bool) -> str:
+    named = bool(str(key).strip())
+    classes = " ".join(name for name, used in (("number", numeric), ("no-name", not named)) if used)
+    given = f' class="{classes}"' if classes else ""
+    return f'<th scope="col" dir="auto"{given}>{escape(str(key)) if named else "(no name)"}</th>'
+
+
 def table_block(rows: list[dict[Any, Any]]) -> str:
     keys = list(rows[0])
     numeric = {key for key in keys if all(is_number(row[key]) or row[key] is None for row in rows)}
-    number_class = ' class="number"'
-    head = "".join(
-        f'<th scope="col" dir="auto"{number_class if key in numeric else ""}>{escape(str(key))}</th>' for key in keys
-    )
+    head = "".join(table_heading(key, key in numeric) for key in keys)
     shown = rows[:MAX_TABLE_ROWS]
     body = "".join("<tr>" + "".join(table_cell(row[key]) for key in keys) + "</tr>" for row in shown)
     if len(rows) > MAX_TABLE_ROWS:
