@@ -491,6 +491,9 @@ class WebApp:
         if self.token:
             action = f"{escape(self.root)}/logout"
             footer = f'<form method="post" action="{action}"><button type="submit">Log out</button></form>'
+        if self.api_url:
+            docs = f"{escape(self.root)}/api/docs"
+            footer += f'<a class="api-docs" href="{docs}">REST API docs</a>'
         return page(title, body, head=head, footer=footer)
 
     def running_page(self, job: Job) -> Response:
