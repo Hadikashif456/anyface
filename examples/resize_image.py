@@ -18,9 +18,9 @@ def resize(
     width: Annotated[int, "New width in pixels."] = 800,
     grayscale: Annotated[bool, "Also convert it to black and white."] = False,
 ) -> Path:
-    picture = Image.open(image)
-    height = round(picture.height * width / picture.width)
-    picture = picture.resize((width, height))
+    with Image.open(image) as opened:
+        height = round(opened.height * width / opened.width)
+        picture = opened.resize((width, height))
     if grayscale:
         picture = picture.convert("L")
 

@@ -8,7 +8,7 @@ from anyface import anyface
 
 
 @anyface
-def word_count(text: Annotated[str, "Any text."]) -> dict:
+def word_count(text: Annotated[str, "Any text."]) -> dict[str, int]:
     words = re.findall(r"\w+", text)
     return {"words": len(words), "characters": len(text)}
 

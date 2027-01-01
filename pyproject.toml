@@ -72,8 +72,14 @@ include = ["src/anyface", "tests", "examples", "README.md", "LICENSE", "CHANGELO
 testpaths = ["tests"]
 
 [tool.mypy]
-files = ["src"]
+files = ["src", "examples"]
+mypy_path = "src"
+explicit_package_bases = true
 strict = true
+
+[[tool.mypy.overrides]]
+module = ["PIL", "PIL.*", "httpx", "markdown", "qrcode"]
+ignore_missing_imports = true
 
 [tool.ruff]
 line-length = 120

@@ -20,7 +20,7 @@ TITLE = re.compile(r"<title[^>]*>(.*?)</title>", re.IGNORECASE | re.DOTALL)
 async def page_title(
     url: Annotated[str, "The address of the page, starting with http:// or https://."],
     timeout: Annotated[float, "Seconds to wait for an answer."] = 10.0,
-) -> dict:
+) -> dict[str, str | int | None]:
     async with httpx.AsyncClient(follow_redirects=True, timeout=timeout) as client:
         response = await client.get(url)
     match = TITLE.search(response.text)

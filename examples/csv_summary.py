@@ -5,7 +5,7 @@
 import csv
 import statistics
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Any
 
 from anyface import anyface
 
@@ -14,14 +14,14 @@ from anyface import anyface
 def summarize_csv(
     file: Annotated[Path, "A CSV file with a header row."],
     delimiter: Annotated[str, "Column separator."] = ",",
-) -> dict:
+) -> dict[str, Any]:
     with file.open(newline="", encoding="utf-8-sig") as handle:
         rows = list(csv.DictReader(handle, delimiter=delimiter))
 
     columns = {}
     for column in rows[0].keys() if rows else []:
-        numbers = [to_number(row[column]) for row in rows]
-        numbers = [number for number in numbers if number is not None]
+        parsed = [to_number(row[column]) for row in rows]
+        numbers = [number for number in parsed if number is not None]
         if numbers and len(numbers) == len(rows):
             columns[column] = {
                 "min": min(numbers),

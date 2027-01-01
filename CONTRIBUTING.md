@@ -48,7 +48,7 @@ ruff format .
 mypy
 ```
 
-`mypy` checks `src/` in strict mode, with its settings in `pyproject.toml`. Fix the code rather than adding a `# type: ignore`.
+`mypy` checks `src/` and `examples/` in strict mode, with its settings in `pyproject.toml`. Fix the code rather than adding a `# type: ignore`.
 
 A change that affects how a value is read or returned belongs in `tests/test_conformance.py`, which sends the same input through all four interfaces and expects the same outcome. If you change something that users wait for, run [`benchmarks/run.py`](benchmarks/README.md) before and after.
 
