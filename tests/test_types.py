@@ -8,9 +8,10 @@ from typing import Annotated, Any, Literal, NamedTuple, NewType, Optional, Typed
 import pytest
 
 from anyface import ConversionError, Input, Limits, UnsupportedTypeError, build_spec, register_type
+from anyface.commands import cli_command, curl_command
 from anyface.params import COMMAND_LINE, FORM, build_param
 from anyface.registry import CUSTOM_TYPES
-from anyface.schema import json_schema, read_arguments
+from anyface.schema import json_schema, property_schema, read_arguments
 
 
 @dataclass
@@ -80,6 +81,9 @@ def test_json_values_are_read_into_the_hinted_type(annotation, given, expected):
         (int, True, "expected a whole number"),
         (int, None, "a value is required, not null"),
         (str, 5, "x: "),
+        (range, 5, "expected a range such as 1:10, got 5"),
+        (range, "1:", "'1:' is not a range such as 1:10 or 1:10:2"),
+        (range, "1:10:0", "the step of a range can't be 0"),
         (list[int], "1", "expected a list"),
         (list[int], [1, "b"], r"x\[1\]|x: "),
         (dict[str, int], [], "expected an object"),
@@ -212,3 +216,31 @@ def test_an_unresolvable_return_hint_does_not_stop_a_function():
 )
 def test_parameters_know_when_a_value_names_a_file(annotation, given, names_one):
     assert build_param("x", annotation).names_a_path(given) is names_one
+
+
+def test_a_range_default_is_shown_as_it_is_typed_and_says_the_end_is_left_out():
+    def read_rows(rows: Annotated[range, "Rows to read."] = range(1, 10, 2)) -> range:
+        return rows
+
+    spec = build_spec(read_rows)
+    schema = property_schema(spec.params[0])
+    assert schema["default"] == "1:10:2"
+    assert schema["description"].startswith("Rows to read.") and "END is not included" in schema["description"]
+    assert json_schema(spec.returns, output=True) == {"type": "array", "items": {"type": "integer"}}
+    assert cli_command(["tool"], spec, {"rows": range(-5, 5)}, subcommand=False) == "tool --rows=-5:5"
+
+
+def test_a_very_long_range_is_written_as_text_in_commands_and_defaults():
+    def read_rows(rows: range, parts: list[range] = [range(1, 4)], by_name: dict[str, range] | None = None) -> int:  # noqa: B006
+        return rows.stop
+
+    spec = build_spec(read_rows)
+    long = range(0, 10**15)
+    values = {"rows": long, "parts": [long], "by_name": {"all": long}}
+    command = curl_command("http://localhost:8000", spec, values)
+    assert (
+        '{"rows": "0:1000000000000000", "parts": ["0:1000000000000000"], "by_name": {"all": "0:1000000000000000"}}'
+        in command
+    )
+    assert "0:1000000000000000" in str(cli_command(["tool"], spec, {"rows": long}, subcommand=False))
+    assert property_schema(spec.params[1])["default"] == ["1:4"]

@@ -26,6 +26,7 @@ A script that calls a tool can tell how it went from the exit status alone:
 | `0` | The run worked. | A result was printed, or `--help` was shown. |
 | `1` | The tool failed while running. | The function raised an exception, a generator stopped halfway with an error, or the program gave up on its own, such as `--completion tcsh`. |
 | `2` | The input was wrong. | An unknown option or value, a missing argument, an unknown command, or clashing server flags. This is argparse's own code for a bad command line. |
+| `130` | The run was stopped with Ctrl+C. | A function that was running on the command line was interrupted. |
 
 Chain the next command on success with `&&`, which runs the second command only when the first exits `0`:
 

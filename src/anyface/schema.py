@@ -20,6 +20,7 @@ SCALAR_SCHEMAS: dict[str, dict[str, Any]] = {
     "timedelta": {"type": "string", "format": "duration"},
     "decimal": {"type": "string"},
     "uuid": {"type": "string", "format": "uuid"},
+    "range": {"type": "string", "description": "START:END or START:END:STEP, such as 1:10. END is not included."},
     "bytes": {"type": "string", "contentEncoding": "base64"},
     "fraction": {"type": "string"},
     "complex": {"type": "string"},
@@ -71,6 +72,8 @@ def precise_schema(param: Param, output: bool) -> dict[str, Any]:
         return {"anyOf": [json_schema(option, output) for option in param.options]}
     if param.kind == "custom":
         return dict(param.custom.schema) if param.custom else {}
+    if param.kind == "range" and output:
+        return {"type": "array", "items": {"type": "integer"}}
     if param.kind == "tuple":
         items = [json_schema(field, output) for field in param.fields]
         return {"type": "array", "prefixItems": items, "minItems": len(items), "maxItems": len(items)}
@@ -116,11 +119,12 @@ def fields_schema(params: tuple[Param, ...], output: bool = False) -> dict[str, 
 def property_schema(param: Param, output: bool = False) -> dict[str, Any]:
     schema = {**json_schema(param, output), "title": param.input.label or param.name.replace("_", " ").title()}
     if param.help:
-        schema["description"] = param.help
+        note = f" ({SCALAR_SCHEMAS['range']['description']})" if param.kind == "range" and not output else ""
+        schema["description"] = param.help + note
     if param.is_secret:
         return schema if output else {**schema, "writeOnly": True}
     if not output and not param.required and (param.default is not None or param.optional):
-        schema["default"] = to_jsonable(param.default)
+        schema["default"] = to_jsonable(param.default, as_input=True)
     return schema
 
 

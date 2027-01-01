@@ -39,6 +39,66 @@ def test_runs_functions_from_an_unchanged_script(tmp_path, capsys):
     assert "_private" not in captured.err
 
 
+PHOTO_SCRIPT = "\n".join(
+    [
+        "def resize(path: str, width: int = 100) -> str:",
+        "    return f'{path}:{width}'",
+        "",
+        "def crop(path: str) -> str:",
+        "    return path",
+        "",
+        "def _hidden() -> None:",
+        "    pass",
+    ]
+)
+
+
+def test_a_misspelled_function_name_suggests_the_closest_one_and_lists_the_functions(tmp_path):
+    import pytest
+
+    script = tmp_path / "tools.py"
+    script.write_text(PHOTO_SCRIPT)
+
+    with pytest.raises(SystemExit) as error:
+        run_target([f"{script}:reszie", "photo.jpg"])
+
+    message = str(error.value)
+    assert message == (
+        f"anyface: '{script}' has no function named 'reszie'. Available functions: resize, crop. Did you mean 'resize'?"
+    )
+    assert "_hidden" not in message
+
+
+def test_a_function_name_that_is_not_close_lists_the_functions_without_a_suggestion(tmp_path):
+    import pytest
+
+    script = tmp_path / "tools.py"
+    script.write_text(PHOTO_SCRIPT)
+
+    with pytest.raises(SystemExit) as error:
+        run_target([f"{script}:zzzz"])
+
+    assert str(error.value) == (f"anyface: '{script}' has no function named 'zzzz'. Available functions: resize, crop.")
+
+
+def test_a_long_function_list_is_cut_to_a_sensible_number(tmp_path):
+    import pytest
+
+    script = tmp_path / "tools.py"
+    script.write_text("\n".join(f"def step_{i}() -> None:\n    pass\n" for i in range(25)))
+
+    with pytest.raises(SystemExit) as error:
+        run_target([f"{script}:zzzz"])
+
+    message = str(error.value)
+    assert "Did you mean" not in message
+    assert "Available functions: " in message
+    assert (
+        "Available functions: step_0, step_1, step_2, step_3, step_4, step_5, step_6, step_7, step_8, step_9, "
+        "and 15 more." in message
+    )
+
+
 def test_version_flag_prints_version_and_exits(capsys):
     assert run_target(["--version"]) is None
 

@@ -160,6 +160,44 @@ def test_help_text_comes_from_google_and_numpy_docstrings():
     assert build_spec(numpy).params[0].help == "Target width."
 
 
+def test_examples_are_preserved_from_google_and_numpy_docstrings():
+    def google(value: str):
+        """Process a value.
+
+        Example:
+            result = process("hello")
+            print(result)
+        """
+
+    def numpy(value: str):
+        """Process a value.
+
+        Examples
+        --------
+            result = process("hello")
+            print(result)
+            ---
+        """
+
+    google_expected = 'result = process("hello")\nprint(result)'
+    numpy_expected = f"{google_expected}\n---"
+    assert build_spec(google).examples == google_expected
+    assert build_spec(numpy).examples == numpy_expected
+
+
+def test_functions_without_examples_keep_empty_examples_and_existing_help():
+    def plain(value: str):
+        """Process a value.
+
+        Args:
+            value: Input text.
+        """
+
+    spec = build_spec(plain)
+    assert spec.examples == ""
+    assert spec.params[0].help == "Input text."
+
+
 def test_unsupported_signatures_fail_early_with_a_clear_message():
     def star_kwargs(**values: int):
         pass

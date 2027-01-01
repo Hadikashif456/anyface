@@ -10,6 +10,7 @@ from urllib.parse import urlencode
 from zoneinfo import ZoneInfo
 
 import pytest
+from web_helpers import post_form
 
 from anyface import App, UnsupportedTypeError, register_type
 from anyface.output import to_jsonable
@@ -71,9 +72,7 @@ class Tool:
     def web(self, text):
         web = WebApp([self.spec], "Tool")
         try:
-            page = web.handle_post(
-                "/run/echo", "application/x-www-form-urlencoded", urlencode({"value": text}).encode()
-            )
+            page = post_form(web, "/run/echo", "application/x-www-form-urlencoded", urlencode({"value": text}).encode())
             return self.seen.pop() if self.seen else page.body.decode()
         finally:
             web.close()
@@ -183,7 +182,7 @@ def test_a_bytearray_takes_what_bytes_takes(tmp_path):
     tool = Tool(bytearray)
     web = WebApp([tool.spec], "Tool")
     try:
-        web.handle_post("/run/echo", "multipart/form-data; boundary=x", body)
+        post_form(web, "/run/echo", "multipart/form-data; boundary=x", body)
     finally:
         web.close()
     for got in (
@@ -225,7 +224,7 @@ def test_defaults_are_shown_and_can_be_sent_back(capsys):
         page = web.handle_get("/run/tool").body.decode()
         assert 'value="3/4"' in page and 'value="UTC+05:30"' in page and ">1\n2</textarea>" in page
         fields = {"share": "3/4", "offset": "UTC+05:30", "host": "192.0.2.1", "last": "1\n2", "counts": "a=1"}
-        web.handle_post("/run/tool", "application/x-www-form-urlencoded", urlencode(fields).encode())
+        post_form(web, "/run/tool", "application/x-www-form-urlencoded", urlencode(fields).encode())
         (job,) = web.jobs.values()
         assert job.run.result == tool()
     finally:

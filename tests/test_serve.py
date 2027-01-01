@@ -114,3 +114,18 @@ def test_serve_keeps_the_token_and_public_warning(monkeypatch, capsys):
     with app.serve(web=True, host="0.0.0.0", port=0) as server:
         assert "Shout" in get(server.url + "/")
     assert "warning" in capsys.readouterr().err
+
+
+def test_serve_shows_the_app_version_in_the_openapi_page():
+    pytest.importorskip("fastapi")
+    pytest.importorskip("uvicorn")
+    app = App(title="Tools", version="2.1")
+
+    @app
+    def shout(text: str = "hi") -> str:
+        return text.upper()
+
+    with app.serve(api=True, port=0) as server:
+        assert json.loads(get(server.url + "/openapi.json"))["info"]["version"] == "2.1"
+    with app.serve(web=True, api=True, port=0) as both:
+        assert json.loads(get(both.url + "/api/openapi.json"))["info"]["version"] == "2.1"

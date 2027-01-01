@@ -17,6 +17,8 @@ app.run(["--web", "--port", "9000"])
 
 `app.run()` reads `sys.argv` when you give it no arguments, so `python app.py --web` and `app.run(["--web"])` do the same thing. Without a server flag it runs the command line and returns the function's result.
 
+With `App(title="Image tools", version="2.1")`, the command line also takes `--version`, which prints the tool's own version and stops, and the REST API's OpenAPI page shows the same version. Without `version=`, neither changes.
+
 Each function needs a unique name, and the parameter names `web`, `api`, `mcp`, `help` and `completion` are reserved.
 
 ## Options for one function

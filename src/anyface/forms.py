@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field, replace
 from html import escape
 from pathlib import Path
@@ -27,7 +28,9 @@ TEXT_HINTS = {
     "ipv6": "2001:db8::1",
     "ipv4network": "192.0.2.0/24",
     "ipv6network": "2001:db8::/32",
+    "range": "START:END[:STEP], END not included",
 }
+WORD_START = re.compile(r"(?<=[a-z])(?=[A-Z])|(?<=[A-Z0-9])(?=[A-Z](?!s(?![a-z]))[a-z])")
 
 
 @dataclass(frozen=True)
@@ -45,7 +48,12 @@ class Raw:
 
 
 def title_case(name: str) -> str:
-    return name.replace("_", " ").strip().capitalize()
+    if "_" in name:
+        return name.replace("_", " ").strip().capitalize()
+    first, *rest = WORD_START.sub(" ", name).split()
+    words = [first if first.isupper() else first.capitalize()]
+    words += [word if word.isupper() and len(word) > 1 else word.lower() for word in rest]
+    return " ".join(words)
 
 
 def is_group(param: Param) -> bool:
@@ -56,6 +64,12 @@ def takes_json(param: Param) -> bool:
     if param.kind in ("list", "dict"):
         return param.item is not None and param.item.is_structured
     return param.is_structured and not is_group(param)
+
+
+def list_as_json(param: Param) -> bool:
+    if param.kind != "list" or not isinstance(param.default, CONTAINERS):
+        return False
+    return any(text.splitlines() != [text] for text in map(item_text, param.default))
 
 
 def is_checklist(param: Param) -> bool:
@@ -109,7 +123,8 @@ def gather(param: Param, name: str, fields: Fields, files: Files) -> Raw | None:
         return Raw(fields[name]) if fields.get(name) else None
 
     text = first(fields, name)
-    if param.kind in ("list", "dict") and not takes_json(param):
+    json_list = list_as_json(param) and text.lstrip().startswith("[")
+    if param.kind in ("list", "dict") and not takes_json(param) and not json_list:
         keeps_spaces = param.kind == "list" and param.item_kind == "str"
         lines = [line if keeps_spaces else line.strip() for line in text.splitlines()]
         return Raw([line for line in lines if line]) if text.strip() else None
@@ -176,7 +191,8 @@ def focus_target(spec: FunctionSpec, errors: dict[str, str]) -> str | None:
 
 
 def render_inputs(spec: FunctionSpec, state: FormState) -> str:
-    state = replace(state, focus=focus_target(spec, state.errors))
+    focus = None if state.submitted and not state.errors else focus_target(spec, state.errors)
+    state = replace(state, focus=focus)
     return "".join(render_input(param, param.name, state) for param in spec.params)
 
 
@@ -186,11 +202,11 @@ def render_input(param: Param, name: str, state: FormState, label: str = "") -> 
         return render_field(replace(param, name=name), label, state)
 
     marker = ' <span class="required">*</span>' if param.required else ""
-    help_html = f'<p class="help">{escape(param.help)}</p>' if param.help else ""
+    help_html = f'<p class="help" dir="auto">{escape(param.help)}</p>' if param.help else ""
     inner = "".join(render_input(shown_field(item, param), f"{name}.{item.name}", state) for item in param.fields)
     error = state.errors.get(name)
-    error_html = f'<p class="field-error" role="alert">{escape(error)}</p>' if error else ""
-    legend = f"<legend>{escape(label)}{marker}</legend>"
+    error_html = f'<p class="field-error" dir="auto" role="alert">{escape(error)}</p>' if error else ""
+    legend = f'<legend dir="auto">{escape(label)}{marker}</legend>'
     return f'<fieldset class="field model">{legend}{help_html}{inner}{error_html}</fieldset>'
 
 
@@ -210,8 +226,8 @@ def render_field(param: Param, label: str, state: FormState) -> str:
     marker = ' <span class="required">*</span>' if param.required and param.kind != "bool" else ""
     hint = ", ".join(limit.summary() for limit in (param.limits, param.item and param.item.limits) if limit)
     help_text = " ".join(part for part in (param.help, f"({hint})" if hint else "") if part)
-    help_html = f'<p class="help" id="{name}-help">{escape(help_text)}</p>' if help_text else ""
-    error_html = f'<p class="field-error" id="{name}-error">{escape(error)}</p>' if error else ""
+    help_html = f'<p class="help" dir="auto" id="{name}-help">{escape(help_text)}</p>' if help_text else ""
+    error_html = f'<p class="field-error" dir="auto" id="{name}-error">{escape(error)}</p>' if error else ""
     described = [ident for ident, exists in ((f"{name}-help", help_text), (f"{name}-error", error)) if exists]
     extra = f' aria-describedby="{" ".join(described)}"' if described else ""
     extra += ' aria-invalid="true"' if error else ""
@@ -225,10 +241,17 @@ def render_field(param: Param, label: str, state: FormState) -> str:
     extra += " autofocus" if param.name == state.focus else ""
     if param.kind == "bool" and not param.optional:
         checked = param.name in state.fields if state.submitted else param.default is True
-        control = f'<input type="checkbox" id="{name}" name="{name}"{extra}{" checked" if checked else ""}>'
-        return f'<div class="field checkbox"><label for="{name}">{control} {label}</label>{help_html}{error_html}</div>'
+        checked_attr = " checked" if checked else ""
+        control = f'<input dir="auto" type="checkbox" id="{name}" name="{name}"{extra}{checked_attr}>'
+        return (
+            f'<div class="field checkbox"><label dir="auto" for="{name}">{control} {label}</label>'
+            f"{help_html}{error_html}</div>"
+        )
     control = render_control(param, current_text(param, state), extra)
-    return f'<div class="field"><label for="{name}">{label}{marker}</label>{help_html}{control}{error_html}</div>'
+    return (
+        f'<div class="field"><label dir="auto" for="{name}">{label}{marker}</label>'
+        f"{help_html}{control}{error_html}</div>"
+    )
 
 
 def render_checklist(param: Param, state: FormState, focused: bool, field_label: str) -> str:
@@ -244,7 +267,8 @@ def render_checklist(param: Param, state: FormState, focused: bool, field_label:
         box_id = escape(f"{param.name}-{label}")
         attributes = (" autofocus" if focused and index == 0 else "") + (" checked" if label in selected else "")
         boxes.append(
-            f'<label class="choice" for="{box_id}"><input type="checkbox" id="{box_id}" name="{name}" '
+            f'<label class="choice" dir="auto" for="{box_id}">'
+            f'<input dir="auto" type="checkbox" id="{box_id}" name="{name}" '
             f'value="{escape(label)}"{attributes}> {escape(label)}</label>'
         )
     if len(boxes) >= 5:
@@ -257,6 +281,10 @@ def render_checklist(param: Param, state: FormState, focused: bool, field_label:
     return "".join(boxes)
 
 
+def textarea_body(text: str) -> str:
+    return ("\n" if text.startswith(("\n", "\r")) else "") + escape(text)
+
+
 def render_control(param: Param, text: str, extra: str = "") -> str:
     name = escape(param.name)
     attributes = f'id="{name}" name="{name}"{extra}'
@@ -264,34 +292,51 @@ def render_control(param: Param, text: str, extra: str = "") -> str:
 
     if param.takes_files:
         multiple = " multiple" if param.kind == "list" else ""
-        return f'<input type="file" {attributes}{multiple}{required}>'
+        return (
+            f'<input dir="auto" type="file" {attributes}{multiple}{required}>'
+            '<span class="field-error upload-warning" role="alert"></span>'
+        )
     if param.kind in ("choice", "bool"):
         return render_select(param, text, attributes, required)
     if takes_json(param) or param.kind in ("list", "dict"):
-        usual = json_hint(param) if takes_json(param) else LIST_HINT if param.kind == "list" else DICT_HINT
+        as_json = takes_json(param) or list_as_json(param)
+        usual = json_hint(param) if as_json else LIST_HINT if param.kind == "list" else DICT_HINT
         hint = param.input.placeholder or usual
-        css = ' class="code"' if takes_json(param) else ""
-        return f'<textarea {attributes} placeholder="{escape(hint)}"{css}{required}>{escape(text)}</textarea>'
+        css = ' class="code"' if as_json else ""
+        return (
+            f'<textarea dir="auto" {attributes} placeholder="{escape(hint)}"{css}{required}>'
+            f"{textarea_body(text)}</textarea>"
+        )
 
     limits = limit_attributes(param)
     value = f'value="{escape(text)}"{limits}{required}'
     placeholder = f' placeholder="{escape(param.input.placeholder)}"' if param.input.placeholder else ""
     if param.is_secret:
-        return f'<input type="password" {attributes}{placeholder} autocomplete="off"{limits}{required}>'
+        return f'<input dir="auto" type="password" {attributes}{placeholder} autocomplete="off"{limits}{required}>'
     if param.kind == "str" and param.input.multiline:
-        return f"<textarea {attributes}{placeholder}{limits}{required}>{escape(text)}</textarea>"
+        return f'<textarea dir="auto" {attributes}{placeholder}{limits}{required}>{textarea_body(text)}</textarea>'
     if param.kind in ("int", "float"):
         step = "" if limits and " step=" in limits else ' step="1"' if param.kind == "int" else ' step="any"'
-        return f'<input type="number"{step} {attributes}{placeholder} {value}>'
+        return f'<input dir="auto" type="number"{step} {attributes}{placeholder} {value}>'
     if param.kind in INPUT_TYPES:
         step = "" if param.kind == "date" else ' step="any"'
-        return f'<input type="{INPUT_TYPES[param.kind]}"{step} {attributes} {value}>'
+        control = f'<input dir="auto" type="{INPUT_TYPES[param.kind]}"{step} {attributes} {value}>'
+        if param.kind not in ("date", "datetime"):
+            return control
+        label = escape(param.input.label or title_case(param.name))
+        action = "today's date" if param.kind == "date" else "the current date and time"
+        button_text = "Today" if param.kind == "date" else "Now"
+        button = (
+            f'<button type="button" class="today-button" data-fill-today '
+            f'aria-label="Set {label} to {action}" hidden>{button_text}</button>'
+        )
+        return f'<div class="date-control">{control}{button}</div>'
     if param.custom is not None and param.custom.html_input == "textarea":
-        return f"<textarea {attributes}{placeholder}{required}>{escape(text)}</textarea>"
+        return f'<textarea dir="auto" {attributes}{placeholder}{required}>{textarea_body(text)}</textarea>'
     kind = param.custom.html_input if param.custom is not None else "text"
     hint = TEXT_HINTS.get(param.kind) or (param.words().capitalize() if param.kind == "union" else "")
     placeholder = placeholder or (f' placeholder="{escape(hint)}"' if hint else "")
-    return f'<input type="{kind}" {attributes}{placeholder} {value}>'
+    return f'<input dir="auto" type="{kind}" {attributes}{placeholder} {value}>'
 
 
 def render_select(param: Param, text: str, attributes: str, required: str) -> str:
@@ -299,15 +344,15 @@ def render_select(param: Param, text: str, attributes: str, required: str) -> st
         choices = [("true", "Yes"), ("false", "No")]
     else:
         choices = [(label, label) for label in param.choice_labels]
-    blank = "" if param.required or param.default is not None else '<option value="">(none)</option>'
+    blank = "" if param.required or param.default is not None else '<option dir="auto" value="">(none)</option>'
     if param.required and not text:
-        blank = '<option value="" disabled selected>Choose one</option>'
+        blank = '<option dir="auto" value="" disabled selected>Choose one</option>'
     options = ""
     for value, label in choices:
         given = f' value="{escape(value)}"' if value != label else ""
         selected = " selected" if value == text else ""
-        options += f"<option{given}{selected}>{escape(label)}</option>"
-    return f"<select {attributes}{required}>{blank}{options}</select>"
+        options += f'<option dir="auto"{given}{selected}>{escape(label)}</option>'
+    return f'<select dir="auto" {attributes}{required}>{blank}{options}</select>'
 
 
 def limit_attributes(param: Param) -> str:
@@ -344,7 +389,7 @@ def current_text(param: Param, state: FormState) -> str:
     default = param.default
     if param.required or default is None:
         return ""
-    if takes_json(param):
+    if takes_json(param) or list_as_json(param):
         return to_text(default) or ""
     if param.kind == "bool":
         return "true" if default else "false"
