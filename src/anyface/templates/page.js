@@ -169,7 +169,7 @@
       ? "Copied to the clipboard."
       : "The text is selected. Press Ctrl+C, or Cmd+C on macOS, to copy it.";
     setTimeout(function () {
-      button.textContent = "Copy";
+      button.textContent = button.dataset.label || "Copy";
       status.textContent = "";
     }, 2000);
   }
@@ -177,7 +177,10 @@
   document.addEventListener("click", function (event) {
     var button = event.target.closest(".output button.copy");
     if (!button) return;
-    var pre = button.closest(".output").querySelector("pre");
+    var output = button.closest(".output");
+    var pre = button.dataset.copy === "markdown"
+      ? output.querySelector('pre[data-copy="markdown"]')
+      : output.querySelector("pre");
     if (!navigator.clipboard) {
       selectText(pre);
       reportCopy(button, false);
