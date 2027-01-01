@@ -33,6 +33,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - A mistyped function name after a colon, as in `anyface tools.py:reszie`, suggests the closest function and lists the available functions, such as `Did you mean 'resize'?`.
 
 ### Fixed
+- Ctrl+C stops a command-line function quietly with exit status 130 instead of printing a `KeyboardInterrupt` traceback.
 - In a script with several functions, a mistake in an option shows the usage of that function.
 - A percent sign in a function's description is shown once in `--help`, not twice.
 - Cutting off CLI output, as in `tool.py | head -1`, no longer prints a `BrokenPipeError` traceback; the tool just stops.

@@ -2,6 +2,7 @@ import asyncio
 import csv
 import io
 import re
+import sys
 from contextlib import closing
 from datetime import date, datetime, timedelta, timezone
 from enum import Enum
@@ -1907,6 +1908,72 @@ def test_cli_streams_generator_items_one_per_line(capsys):
     assert exit_info.value.code == 1
     assert output.out == "first\n"
     assert output.err == "anyface: error: ValueError: boom\n"
+
+
+def test_cli_stops_quietly_with_130_on_keyboard_interrupt(capsys):
+    app = App()
+
+    @app
+    def slow() -> str:
+        raise KeyboardInterrupt
+
+    with pytest.raises(SystemExit) as exit_info:
+        app.run([], prog="tools.py")
+    assert exit_info.value.code == 130
+    shown = capsys.readouterr()
+    assert shown.err == ""
+
+
+def test_cli_stops_quietly_with_130_on_async_keyboard_interrupt(capsys):
+    app = App()
+
+    @app
+    async def slow() -> str:
+        raise KeyboardInterrupt
+
+    with pytest.raises(SystemExit) as exit_info:
+        app.run([], prog="tools.py")
+    assert exit_info.value.code == 130
+    shown = capsys.readouterr()
+    assert shown.err == ""
+
+
+def test_cli_stops_quietly_with_130_on_stream_keyboard_interrupt(capsys):
+    app = App()
+
+    @app
+    def stream():
+        yield "first"
+        raise KeyboardInterrupt
+
+    with pytest.raises(SystemExit) as exit_info:
+        app.run([], prog="tools.py")
+    assert exit_info.value.code == 130
+    shown = capsys.readouterr()
+    assert shown.out == "first\n"
+    assert shown.err == ""
+
+
+def test_cli_ends_the_progress_line_on_keyboard_interrupt(capsys, monkeypatch):
+    from anyface import Progress
+
+    class Live(io.StringIO):
+        def isatty(self) -> bool:
+            return True
+
+    app = App()
+    live = Live()
+    monkeypatch.setattr(sys, "stderr", live)
+
+    @app
+    def slow(progress: Progress) -> str:
+        progress(1, 2, "item 1")
+        raise KeyboardInterrupt
+
+    with pytest.raises(SystemExit) as exit_info:
+        app.run([], prog="tools.py")
+    assert exit_info.value.code == 130
+    assert live.getvalue() == "\r\x1b[Kanyface: 1/2 (50%) item 1\n"
 
 
 def test_web_form_shows_all_generator_items_and_partial_output_on_error():

@@ -120,6 +120,8 @@ def run_cli(specs: list[FunctionSpec], argv: Sequence[str], prog: str) -> Any:
     except TypeError as error:
         explain(spec, values, error)
         raise
+    except KeyboardInterrupt:
+        raise SystemExit(130) from None
     contents = buffer_contents(result)
     if isinstance(contents, (bytes, bytearray)):
         write_bytes(bytes(contents))
@@ -214,6 +216,8 @@ def stream_to_stdout(spec: FunctionSpec, values: dict[str, Any]) -> list[Any]:
             for item in stream:
                 write_line(to_line(item))
                 items.append(item)
+    except KeyboardInterrupt:
+        raise SystemExit(130) from None
     except Exception as error:
         print(f"anyface: error: {type(error).__name__}: {error}", file=sys.stderr)
         raise SystemExit(1) from None
