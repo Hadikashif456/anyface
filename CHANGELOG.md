@@ -30,6 +30,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - Result pages print with a white background, dark text and multi-page tables with repeated column headings.
 - `docs/cli.md` lists the exit codes of the command line.
 - A mistyped command, option or choice on the command line suggests the closest name, such as `Did you mean '--size'?`.
+- A mistyped function name after a colon, as in `anyface tools.py:reszie`, suggests the closest function and lists the available functions, such as `Did you mean 'resize'?`.
 
 ### Fixed
 - In a script with several functions, a mistake in an option shows the usage of that function.
