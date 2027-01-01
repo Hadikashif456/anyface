@@ -2364,6 +2364,7 @@ def test_cli_ends_the_progress_line_on_keyboard_interrupt(capsys, monkeypatch):
     app = App()
     live = Live()
     monkeypatch.setattr(sys, "stderr", live)
+    monkeypatch.setenv("COLUMNS", "60")
 
     @app
     def slow(progress: Progress) -> str:
@@ -2373,7 +2374,7 @@ def test_cli_ends_the_progress_line_on_keyboard_interrupt(capsys, monkeypatch):
     with pytest.raises(SystemExit) as exit_info:
         app.run([], prog="tools.py")
     assert exit_info.value.code == 130
-    assert live.getvalue() == "\r\x1b[Kanyface: 1/2 (50%) item 1\n"
+    assert live.getvalue() == "\r\x1b[Kanyface: [##########----------] 1/2 (50%) item 1\n"
 
 
 def test_web_form_shows_all_generator_items_and_partial_output_on_error():

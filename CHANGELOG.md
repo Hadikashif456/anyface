@@ -5,6 +5,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ## [Unreleased]
 
 ### Added
+- The terminal shows a progress bar when the total is known.
 - `App(version=...)` is the version that MCP clients see.
 - Docstring examples appear in the REST API docs and in MCP tool descriptions.
 - The running page in the web form says how long a function may run, such as "Stops after 10 seconds", using the shorter of the function and server limits.

@@ -5,6 +5,7 @@ import contextlib
 import errno
 import os
 import re
+import shutil
 import sys
 from collections.abc import Iterator, Sequence
 from typing import Any, NoReturn
@@ -13,7 +14,7 @@ from anyface.convert import choice_label, closest_name, duration_text, range_tex
 from anyface.errors import ConversionError, Key
 from anyface.output import buffer_contents, to_json, to_line, to_text, unreadable_hint
 from anyface.params import COMMAND_LINE, CONTAINERS, Param, has_values
-from anyface.progress import Progress, progress_text
+from anyface.progress import Progress, progress_line, progress_text
 from anyface.shell import powershell_rewrites_output, uses_powershell
 from anyface.spec import FunctionSpec, option_name
 
@@ -290,11 +291,11 @@ def progress_reporter(spec: FunctionSpec) -> Iterator[Progress | None]:
 
     def report(done: float, total: float | None, message: str) -> None:
         nonlocal shown
-        line = f"anyface: {progress_text(done, total, message)}"
         if live:
+            line = progress_line(done, total, message, shutil.get_terminal_size().columns)
             print(f"\r\x1b[K{line}", end="", file=sys.stderr, flush=True)
         else:
-            print(line, file=sys.stderr)
+            print(f"anyface: {progress_text(done, total, message)}", file=sys.stderr)
         shown = True
 
     try:
