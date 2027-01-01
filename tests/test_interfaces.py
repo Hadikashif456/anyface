@@ -2566,3 +2566,22 @@ def test_a_default_that_is_not_a_choice_does_not_select_the_first_one():
         form = web.handle_get("/run/paint").body.decode()
         assert '<option dir="auto" value="" disabled selected>Choose one</option>' in form
         assert form.count(" selected>") == 1
+
+
+def test_cli_accepts_underscore_function_name(capsys):
+    app = App()
+
+    @app
+    def add_images(a: int, b: int) -> int:
+        return a + b
+
+    @app
+    def shout(text: str) -> str:
+        return text.upper()
+
+    app.run(["add_images", "2", "3"], prog="math")
+    assert capsys.readouterr().out == "5\n"
+    with pytest.raises(SystemExit) as stopped:
+        app.run(["add_images", "--help"], prog="math")
+    assert stopped.value.code == 0
+    assert "usage: math add-images" in capsys.readouterr().out

@@ -105,8 +105,8 @@ def run_cli(specs: list[FunctionSpec], argv: Sequence[str], prog: str, version: 
     else:
         args, extras = parser.parse_known_args(argv)
         command = getattr(args, COMMAND_DEST)
-        spec = next(s for s in specs if s.cli_name == command)
-        command_parser = parser.command_parsers[command]
+        spec = next(s for s in specs if command in (s.cli_name, s.name))
+        command_parser = parser.command_parsers[spec.cli_name]
         if extras:
             command_parser.error(f"unrecognized arguments: {' '.join(extras)}")
     values, errors = read_values(spec, args)
@@ -324,6 +324,7 @@ def build_parser(specs: list[FunctionSpec], prog: str, version: str | None = Non
     for spec in specs:
         command = commands.add_parser(
             spec.cli_name,
+            aliases=[spec.name] if spec.name != spec.cli_name else [],
             help=escape_help(spec.summary),
             description=escape_description(spec.description),
             epilog=escape_description(help_epilog(spec)),
