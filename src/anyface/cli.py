@@ -91,9 +91,9 @@ def add_all(parser: argparse.ArgumentParser, spec: FunctionSpec) -> None:
         raise ClashingOptions(f"{spec.name}(): two inputs would both use the option {flag}.") from None
 
 
-def run_cli(specs: list[FunctionSpec], argv: Sequence[str], prog: str) -> Any:
+def run_cli(specs: list[FunctionSpec], argv: Sequence[str], prog: str, version: str | None = None) -> Any:
     try:
-        parser = build_parser(specs, prog)
+        parser = build_parser(specs, prog, version)
     except ClashingOptions as error:
         raise SystemExit(f"anyface: {error}") from None
     if len(specs) == 1:
@@ -300,7 +300,7 @@ def progress_reporter(spec: FunctionSpec) -> Iterator[Progress | None]:
             print(file=sys.stderr)
 
 
-def build_parser(specs: list[FunctionSpec], prog: str) -> Parser:
+def build_parser(specs: list[FunctionSpec], prog: str, version: str | None = None) -> Parser:
     formatter = argparse.RawDescriptionHelpFormatter
     if len(specs) == 1:
         parser = Parser(
@@ -310,9 +310,11 @@ def build_parser(specs: list[FunctionSpec], prog: str) -> Parser:
             formatter_class=formatter,
         )
         add_all(parser, specs[0])
+        add_version(parser, version)
         return parser
 
     parser = Parser(prog=prog, epilog=SERVER_HINT)
+    add_version(parser, version)
     commands = parser.add_subparsers(dest=COMMAND_DEST, required=True, metavar="COMMAND")
     for spec in specs:
         command = commands.add_parser(
@@ -325,6 +327,14 @@ def build_parser(specs: list[FunctionSpec], prog: str) -> Parser:
         add_all(command, spec)
         parser.command_parsers[spec.cli_name] = command
     return parser
+
+
+def add_version(parser: argparse.ArgumentParser, version: str | None) -> None:
+    if not version or any("--version" in action.option_strings for action in parser._actions):
+        return
+    parser.add_argument(
+        "--version", action="version", version=f"%(prog)s {escape_help(version)}", help="show the version and exit"
+    )
 
 
 def help_epilog(spec: FunctionSpec) -> str:

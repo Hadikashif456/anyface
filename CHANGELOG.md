@@ -32,6 +32,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - `docs/cli.md` lists the exit codes of the command line.
 - A mistyped command, option or choice on the command line suggests the closest name, such as `Did you mean '--size'?`.
 - A mistyped function name after a colon, as in `anyface tools.py:reszie`, suggests the closest function and lists the available functions, such as `Did you mean 'resize'?`.
+- `App(title=..., version=...)` gives a tool's command line a `--version` option that prints its own version, and shows the same version on the REST API's OpenAPI page.
 
 ### Fixed
 - A deeply nested result no longer ends in a long `RecursionError` traceback; every interface reports that it is nested too deeply.

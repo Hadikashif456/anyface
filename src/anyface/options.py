@@ -29,6 +29,7 @@ class ServerOptions:
     max_body: int = DEFAULT_MAX_UPLOAD_MB * MEGABYTE
     allowed_hosts: tuple[str, ...] = ()
     allow_server_paths: bool = False
+    version: str | None = None
 
 
 def server_parser(prog: str) -> argparse.ArgumentParser:

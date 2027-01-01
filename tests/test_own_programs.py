@@ -173,6 +173,22 @@ def test_help_in_any_language_survives_an_old_code_page(tmp_path):
     assert "नमस्ते 名前 👩" in done.stdout.decode()
 
 
+def test_a_tool_prints_its_own_version_when_run_as_a_script(tmp_path):
+    script = tmp_path / "app.py"
+    script.write_text(
+        "from anyface import App\n\n"
+        "app = App(title='Image tools', version='2.1')\n\n"
+        "@app\n"
+        "def resize(width: int = 800) -> int:\n"
+        "    return width\n\n"
+        'if __name__ == "__main__":\n'
+        "    app.run()\n"
+    )
+    done = subprocess.run([sys.executable, str(script), "--version"], capture_output=True, timeout=60)
+    assert done.returncode == 0, done.stderr
+    assert done.stdout.decode().strip() == "app.py 2.1"
+
+
 def test_a_sound_is_offered_as_a_wav_file():
     out = io.BytesIO()
     with wave.open(out, "wb") as sound:

@@ -310,6 +310,137 @@ def test_cli_parameter_named_command_does_not_clash_with_subcommands(capsys):
     assert capsys.readouterr().out == "ran ls\n"
 
 
+def test_cli_version_flag_prints_the_app_version_and_stops(capsys):
+    app = App(title="Tools", version="2.1")
+    called = []
+
+    @app
+    def shout(text: str = "hi") -> str:
+        called.append(text)
+        return text.upper()
+
+    with pytest.raises(SystemExit) as error:
+        app.run(["--version"], prog="tools.py")
+    assert error.value.code == 0
+    assert capsys.readouterr().out == "tools.py 2.1\n"
+    assert called == []
+
+
+def test_cli_version_flag_prints_a_percent_sign_as_it_is(capsys):
+    app = App(title="Tools", version="2.1 (90% done)")
+
+    @app
+    def shout(text: str = "hi") -> str:
+        return text.upper()
+
+    with pytest.raises(SystemExit) as error:
+        app.run(["--version"], prog="tools.py")
+    assert error.value.code == 0
+    assert capsys.readouterr().out == "tools.py 2.1 (90% done)\n"
+
+
+def test_cli_version_flag_works_with_several_functions(capsys):
+    app = App(title="Tools", version="2.1")
+
+    @app
+    def shout(text: str = "hi") -> str:
+        return text.upper()
+
+    @app
+    def whisper(text: str = "hi") -> str:
+        return text.lower()
+
+    with pytest.raises(SystemExit) as error:
+        app.run(["--version"], prog="tools.py")
+    assert error.value.code == 0
+    assert capsys.readouterr().out == "tools.py 2.1\n"
+
+
+def test_cli_without_an_app_version_has_no_version_option(capsys):
+    app = App(title="Tools")
+
+    @app
+    def shout(text: str = "hi") -> str:
+        return text.upper()
+
+    with pytest.raises(SystemExit) as error:
+        app.run(["--version"], prog="tools.py")
+    assert error.value.code == 2
+    assert "unrecognized arguments: --version" in capsys.readouterr().err
+
+    with pytest.raises(SystemExit):
+        app.run(["--help"], prog="tools.py")
+    assert "--version" not in capsys.readouterr().out
+
+
+def test_cli_help_lists_the_version_option_when_the_app_has_a_version(capsys):
+    app = App(title="Tools", version="2.1")
+
+    @app
+    def shout(text: str = "hi") -> str:
+        return text.upper()
+
+    with pytest.raises(SystemExit):
+        app.run(["--help"], prog="tools.py")
+    out = capsys.readouterr().out
+    assert "--version" in out
+    assert "show the version and exit" in out
+
+
+def test_cli_keeps_a_functions_own_version_option(capsys):
+    app = App(title="Tools", version="2.1")
+
+    @app
+    def deploy(version: str = "latest") -> str:
+        return version
+
+    app.run(["--version", "1.2"], prog="tools.py")
+    assert capsys.readouterr().out == "1.2\n"
+
+    with pytest.raises(SystemExit):
+        app.run(["--help"], prog="tools.py")
+    help_text = capsys.readouterr().out
+    assert "--version VERSION" in help_text
+    assert "show the version and exit" not in help_text
+
+
+def test_cli_subcommand_keeps_its_own_version_option(capsys):
+    app = App(title="Tools", version="2.1")
+
+    @app
+    def deploy(version: str = "latest") -> str:
+        return version
+
+    @app
+    def status() -> str:
+        return "ok"
+
+    with pytest.raises(SystemExit) as error:
+        app.run(["--version"], prog="tools.py")
+    assert error.value.code == 0
+    assert capsys.readouterr().out == "tools.py 2.1\n"
+
+    app.run(["deploy", "--version", "1.2"], prog="tools.py")
+    assert capsys.readouterr().out == "1.2\n"
+
+
+def test_api_mode_hands_the_app_version_to_the_server(monkeypatch):
+    from anyface import rest
+
+    app = App(title="Tools", version="2.1")
+
+    @app
+    def shout(text: str = "hi") -> str:
+        return text.upper()
+
+    seen = {}
+    monkeypatch.setattr(
+        rest, "serve_api", lambda specs, title, options: seen.update(title=title, version=options.version)
+    )
+    app.run(["--api"], prog="tools.py")
+    assert seen == {"title": "Tools", "version": "2.1"}
+
+
 def test_cli_errors_name_options_as_typed(capsys):
     from dataclasses import dataclass
 

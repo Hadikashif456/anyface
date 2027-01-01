@@ -20,8 +20,9 @@ NOTHING_REGISTERED = "No functions registered. Decorate at least one function wi
 
 
 class App:
-    def __init__(self, title: str | None = None) -> None:
+    def __init__(self, title: str | None = None, version: str | None = None) -> None:
         self.title = title
+        self.version = version
         self.specs: dict[str, FunctionSpec] = {}
 
     @overload
@@ -86,7 +87,7 @@ class App:
         if not any(flag in words for flag in SERVER_FLAGS):
             from anyface.cli import run_cli
 
-            return run_cli(self.specs_for("cli"), argv, prog=prog)
+            return run_cli(self.specs_for("cli"), argv, prog=prog, version=self.version)
 
         from anyface.options import parse_server_options
 
@@ -94,7 +95,7 @@ class App:
         if parsed.reload and reload_in_child(parsed, argv, restart, script):
             return None
         command = list(command) if command else (["python", sys.argv[0]] if sys.argv[0] else [])
-        self.serve_until_stopped(parsed, title, server_options(parsed, command))
+        self.serve_until_stopped(parsed, title, server_options(parsed, command, self.version))
         return None
 
     def serve_until_stopped(self, parsed: argparse.Namespace, title: str, options: ServerOptions) -> None:
@@ -156,6 +157,7 @@ class App:
             max_body=int((max_upload_mb or DEFAULT_MAX_UPLOAD_MB) * MEGABYTE),
             allowed_hosts=(allowed_hosts,) if isinstance(allowed_hosts, str) else tuple(allowed_hosts),
             allow_server_paths=allow_server_paths,
+            version=self.version,
         )
         title = self.title or "anyface"
         if web and api:
@@ -178,7 +180,7 @@ def program_name() -> str:
     return path.parent.name if path.name == "__main__.py" else path.name
 
 
-def server_options(parsed: argparse.Namespace, command: Sequence[str]) -> ServerOptions:
+def server_options(parsed: argparse.Namespace, command: Sequence[str], version: str | None = None) -> ServerOptions:
     from anyface.options import MEGABYTE, ServerOptions
     from anyface.security import read_token
 
@@ -196,6 +198,7 @@ def server_options(parsed: argparse.Namespace, command: Sequence[str]) -> Server
         max_body=int(parsed.max_upload_mb * MEGABYTE),
         allowed_hosts=tuple(parsed.allow_host),
         allow_server_paths=parsed.allow_server_paths,
+        version=version,
     )
 
 
