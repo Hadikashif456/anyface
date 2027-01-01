@@ -32,6 +32,15 @@ def size(file: Path) -> int:
 folders: list[Path] = []
 
 
+def test_openapi_includes_app_description():
+    app = App(description="Escaped <text> & more")
+    api = create_api(list(app.specs.values()), "Tool", description=app.description)
+    client = TestClient(api, base_url="http://localhost")
+    assert client.get("/openapi.json").json()["info"]["description"] == "Escaped <text> & more"
+    plain = TestClient(create_api([], "Tool"), base_url="http://localhost")
+    assert "description" not in plain.get("/openapi.json").json()["info"]
+
+
 def test_a_file_can_be_uploaded_and_is_deleted_after_the_call():
     folders.clear()
     client = client_for(size)

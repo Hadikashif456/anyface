@@ -934,6 +934,19 @@ def test_cli_rejects_bad_values():
         make_app().run(["shout", "hi", "--times", "many"])
 
 
+def test_start_page_shows_escaped_description_under_title():
+    specs = list(make_app().specs.values())
+    description = 'Turn <text> & "files" into results'
+    with closing(WebApp(specs, "Tools", description=description)) as web:
+        index = web.handle_get("/").body.decode()
+        assert f'<h1 dir="auto">Tools</h1><p class="description" dir="auto">{escape(description)}</p><nav' in index
+        assert "<text>" not in index
+    with closing(WebApp(specs, "Tools")) as web:
+        index = web.handle_get("/").body.decode()
+        assert '<h1 dir="auto">Tools</h1><nav class="card functions"' in index
+        assert 'class="description"' not in index
+
+
 def test_web_form_runs_function_and_shows_errors():
     with closing(WebApp(list(make_app().specs.values()), "Tools")) as web:
         index = web.handle_get("/").body.decode()

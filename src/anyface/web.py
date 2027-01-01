@@ -203,9 +203,11 @@ class WebApp:
         max_body: int = DEFAULT_MAX_UPLOAD_MB * MEGABYTE,
         allowed_hosts: Sequence[str] = (),
         allow_server_paths: bool = False,
+        description: str | None = None,
     ) -> None:
         self.specs = {spec.name: spec for spec in specs}
         self.title = title
+        self.description = description
         self.root = clean_root_path(root_path)
         self.command = list(command) if command else None
         self.api_url = api_url
@@ -529,8 +531,10 @@ class WebApp:
             f'{escape(title_case(spec.name))}<span dir="auto">{escape(spec.summary)}</span></a>'
             for spec in self.specs.values()
         )
+        intro = f'<p class="description" dir="auto">{linked_text(self.description)}</p>' if self.description else ""
         body = (
-            f'<h1 dir="auto">{escape(self.title)}</h1><nav class="card functions" aria-label="Functions">{links}</nav>'
+            f'<h1 dir="auto">{escape(self.title)}</h1>{intro}'
+            f'<nav class="card functions" aria-label="Functions">{links}</nav>'
         )
         return self.page(self.title, body)
 
@@ -740,6 +744,7 @@ def app_from(
         max_body=options.max_body,
         allowed_hosts=options.allowed_hosts,
         allow_server_paths=options.allow_server_paths,
+        description=options.description,
     )
 
 

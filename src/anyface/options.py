@@ -30,6 +30,7 @@ class ServerOptions:
     allowed_hosts: tuple[str, ...] = ()
     allow_server_paths: bool = False
     version: str | None = None
+    description: str | None = None
 
 
 def server_parser(prog: str) -> argparse.ArgumentParser:
