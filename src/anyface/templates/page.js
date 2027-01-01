@@ -49,7 +49,8 @@
     var request = new XMLHttpRequest();
     var status = form.querySelector(".upload-status");
     status.textContent = "Uploading...";
-    request.open("POST", form.action);
+    var action = new URL(form.getAttribute("action"), location.href).href;
+    request.open("POST", action);
     request.upload.onprogress = function (event) {
       if (event.lengthComputable && event.total) {
         status.textContent = "Uploading " + Math.floor(100 * event.loaded / event.total) + "%";
@@ -67,7 +68,7 @@
       if (request.status < 200 || request.status >= 300) {
         resetButton(button);
         status.textContent = "Upload failed (HTTP " + request.status + ").";
-      } else if (request.responseURL !== form.action) {
+      } else if (request.responseURL !== action) {
         location.assign(request.responseURL);
       } else {
         show(request.responseText);

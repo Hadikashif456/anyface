@@ -54,6 +54,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - Shell completion offers `--version` when the app has a version.
 
 ### Fixed
+- Large web uploads reach the right address even when a parameter is named `action`.
 - The web form answers many people at the same moment instead of letting some connections time out.
 - A wide result table in the web form can be scrolled with the keyboard.
 - Listening on `0.0.0.0` shows an address that works on this computer, and one for other devices in the network.
