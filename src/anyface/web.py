@@ -74,6 +74,7 @@ OPEN_PATHS = {"/login", "/logout", "/favicon.ico", "/health"}
 SECURITY_HEADERS = (
     ("X-Content-Type-Options", "nosniff"),
     ("X-Frame-Options", "DENY"),
+    ("X-Robots-Tag", "noindex"),
     ("Referrer-Policy", "same-origin"),
     (
         "Content-Security-Policy",

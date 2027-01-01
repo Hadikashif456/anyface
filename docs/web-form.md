@@ -63,6 +63,8 @@ With more than one function, the form starts with a page that links to each of t
 
 `python app.py --web --api` serves both from one process on one port. The form stays at `/`, and the API moves under `/api`, with its docs at `/api/docs`. `--token-env` protects both.
 
+Every web-form page and download sends `X-Robots-Tag: noindex` so search engines do not index a shared tool. That is only a hint to crawlers, not access control: anyone who can reach the address can still open the form, so use `--token-env` to keep it private.
+
 ## Health check
 
 `GET /health` returns `{"status": "ok"}` with status 200, for Docker, Kubernetes and load balancer checks. It works with or without a token and never calls one of your functions.
