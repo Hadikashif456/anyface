@@ -18,6 +18,7 @@ from web_helpers import post_form
 from anyface import App, Limits, register_type
 from anyface.convert import closest_name
 from anyface.forms import FormState, render_inputs, title_case
+from anyface.output import to_text
 from anyface.results import file_block, output_block, result_parts, table_block, table_csv, text_block
 from anyface.web import WebApp
 
@@ -502,6 +503,39 @@ def test_results_are_shown_as_json_whatever_their_shape():
     report = Report(date(2026, 12, 8), Case.lower, (Path("a.txt"),))
     assert json.loads(to_text(report)) == {"day": "2026-12-08", "case": "lower", "files": ["a.txt"]}
     assert json.loads(to_text(numbers())) == [1, 2]
+
+
+def test_a_result_without_readable_text_gets_a_hint_naming_its_class(capsys):
+    class Report:
+        pass
+
+    class Named:
+        def __str__(self) -> str:
+            return "named result"
+
+    class Shown:
+        def __repr__(self) -> str:
+            return "shown result"
+
+    hint = "Report has no readable text. Return a dict, a dataclass or text instead."
+    report = Report()
+    assert to_text(report) == str(report)
+    page = text_block(report)
+    assert hint in page and escape(str(report)) in page
+
+    app = App()
+
+    @app
+    def report_it():
+        return report
+
+    assert app.run([], prog="tool") is report
+    shown = capsys.readouterr()
+    assert shown.out == f"{report}\n"
+    assert shown.err == f"anyface: {hint}\n"
+
+    for readable in (Named(), Shown(), "text", 3, {"a": 1}, [1]):
+        assert "no readable text" not in text_block(readable)
 
 
 def test_web_form_shows_rows_of_dicts_and_dataframes_as_tables():

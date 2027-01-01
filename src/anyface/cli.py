@@ -11,7 +11,7 @@ from typing import Any, NoReturn
 
 from anyface.convert import choice_label, closest_name, duration_text, range_text
 from anyface.errors import ConversionError, Key
-from anyface.output import buffer_contents, to_json, to_line, to_text
+from anyface.output import buffer_contents, to_json, to_line, to_text, unreadable_hint
 from anyface.params import COMMAND_LINE, CONTAINERS, Param, has_values
 from anyface.progress import Progress, progress_text
 from anyface.shell import powershell_rewrites_output, uses_powershell
@@ -129,8 +129,11 @@ def run_cli(specs: list[FunctionSpec], argv: Sequence[str], prog: str, version: 
         return result
     try:
         text = to_text(result)
+        hint = unreadable_hint(result)
     except ValueError as error:
         raise SystemExit(f"anyface: {error}") from None
+    if hint:
+        print(f"anyface: {hint}", file=sys.stderr)
     if text is not None:
         write_line(text)
     return result

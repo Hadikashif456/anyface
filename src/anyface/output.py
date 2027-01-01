@@ -257,3 +257,12 @@ def to_text(value: Any) -> str | None:
     if isinstance(data, (dict, list)):
         return dump_json(data, indent=2)
     return str(data)
+
+
+def unreadable_hint(value: Any) -> str | None:
+    kind = type(value)
+    if any(name in vars(base) for base in kind.__mro__[:-1] for name in ("__str__", "__repr__")):
+        return None
+    if not isinstance(to_jsonable(value), str):
+        return None
+    return f"{kind.__name__} has no readable text. Return a dict, a dataclass or text instead."
