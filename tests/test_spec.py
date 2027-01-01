@@ -9,7 +9,7 @@ from uuid import UUID
 import pytest
 
 from anyface.cli import describe
-from anyface.convert import read_json, to_float
+from anyface.convert import pick_choice, read_json, to_float
 from anyface.limits import Limits
 from anyface.params import Param
 from anyface.spec import ConversionError, UnsupportedTypeError, build_spec, convert_value
@@ -458,3 +458,26 @@ def test_float_overflow_raises_too_large():
         to_float("-1e400")
     with pytest.raises(ValueError, match="is too large"):
         read_json('{"x": 1e999}')
+
+
+def test_choice_case_insensitive_enum_literal_and_ambiguous():
+    class Mood(Enum):
+        HAPPY_DAY = "happy"
+        SAD = "sad"
+
+    assert pick_choice("Sad", list(Mood)) is Mood.SAD
+    assert pick_choice("happy_day", list(Mood)) is Mood.HAPPY_DAY
+    assert pick_choice("Fast", ("fast", "slow")) == "fast"
+    assert pick_choice("a", ("a", "A")) == "a"
+    assert pick_choice("A", ("a", "A")) == "A"
+    with pytest.raises(ValueError, match="is not one of"):
+        pick_choice("Ab", ("ab", "AB"))
+
+
+def test_union_choice_or_str_preserves_user_text_case():
+    def fn(mode: Literal["auto"] | str = "auto") -> str:
+        return mode
+
+    param = build_spec(fn).params[0]
+    assert param.convert("auto") == "auto"
+    assert param.convert("Auto") == "Auto"

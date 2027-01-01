@@ -73,6 +73,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - Reloading a quick web result shows the saved result without running the function again.
 - CLI `--help` combines parameter limits and default values into one pair of parentheses.
 - Numbers that overflow to infinity are rejected with a clear error instead of becoming `inf`.
+- `Literal` and `Enum` choices accept different letter case when there is a single match.
 - After a run, the web form moves to the result or the error instead of the first field.
 - Empty ZIP archives returned as bytes download as `result.zip` instead of `result.bin`.
 - Returned MP3, OGG, FLAC and MP4 bytes download as `result.mp3`, `result.ogg`, `result.flac` and `result.mp4` instead of `result.bin`.

@@ -343,8 +343,11 @@ class Param:
 
     def read_union(self, value: Any, path: tuple[PathPart, ...], source: str) -> Any:
         options = self.text_options(value) if source and isinstance(value, str) else self.json_options(value)
+        has_text_option = isinstance(value, str) and any(option.kind in ("str", "any") for option in options)
         errors: list[ConversionError] = []
         for option in options:
+            if has_text_option and option.kind == "choice" and value not in option.choices:
+                continue
             try:
                 return option.read(value, path, source)
             except ConversionError as error:
