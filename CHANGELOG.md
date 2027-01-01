@@ -5,7 +5,6 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ## [Unreleased]
 
 ### Added
-- A returned object with no readable text now shows a hint naming its class in the web form and on the command line, suggesting a dict, a dataclass or text instead.
 - The web form shows tables in a returned dictionary under their keys, each with its own CSV download.
 - The web form lists the five most recent runs from this browser, with their time and status.
 - Arabic, Hebrew, Persian and other right-to-left text is shown in the right direction in the web form.
@@ -27,6 +26,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - `range` parameters, written as `1:10` or `1:10:2` in every interface. The end is not included, as in Python.
 - Download all web table rows as an Excel-compatible CSV, including rows beyond the preview.
 - `--completion fish` prints a completion script for the fish shell.
+- When a function returns an object without readable text, the web form and the command line name its class and suggest a dict, a dataclass or text. The result itself stays the same.
 - The web form has a Clear form link that brings back the default values.
 - The web form plays returned audio and video files, and its downloads answer `Range` requests, so the player can jump ahead.
 - Files can be dropped on the web form. The field that will take them is highlighted, and a file dropped anywhere else no longer replaces the page.

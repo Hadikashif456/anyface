@@ -103,14 +103,7 @@ def jsonable_value(value: Any, parents: frozenset[int], as_input: bool) -> Any:
     if isinstance(value, LISTED_TYPES):
         return [jsonable_value(item, parents, as_input) for item in in_order(value)]
     known, plain = plain_data(value)
-    if known:
-        return jsonable_value(plain, parents, as_input)
-    if type(value).__repr__ is object.__repr__ and type(value).__str__ is object.__str__:
-        name = f"{type(value).__module__}.{type(value).__qualname__}"
-        return well_formed(
-            f"{value} (a {name} object with no readable text. Return a dict, a dataclass or text instead.)"
-        )
-    return well_formed(str(value))
+    return jsonable_value(plain, parents, as_input) if known else well_formed(str(value))
 
 
 def guess_suffix(content: bytes) -> str:
@@ -264,3 +257,12 @@ def to_text(value: Any) -> str | None:
     if isinstance(data, (dict, list)):
         return dump_json(data, indent=2)
     return str(data)
+
+
+def unreadable_hint(value: Any) -> str | None:
+    kind = type(value)
+    if any(name in vars(base) for base in kind.__mro__[:-1] for name in ("__str__", "__repr__")):
+        return None
+    if not isinstance(to_jsonable(value), str):
+        return None
+    return f"{kind.__name__} has no readable text. Return a dict, a dataclass or text instead."

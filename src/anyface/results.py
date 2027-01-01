@@ -9,7 +9,7 @@ from html import escape
 from pathlib import Path
 from typing import Any
 
-from anyface.output import buffer_contents, dump_json, frame_rows, key_text, to_jsonable, to_text
+from anyface.output import buffer_contents, dump_json, frame_rows, key_text, to_jsonable, to_text, unreadable_hint
 
 IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".bmp", ".avif"}
 AUDIO_SUFFIXES = {".wav", ".mp3", ".ogg", ".m4a", ".flac", ".aac"}
@@ -232,7 +232,9 @@ def text_block(value: Any) -> str:
     text = to_text(value)
     if text is None:
         return "<p>Done.</p>"
-    return output_block(text)
+    hint = unreadable_hint(value)
+    note = f'<p class="help" dir="auto">{escape(hint)}</p>' if hint else ""
+    return output_block(text) + note
 
 
 def error_box(message: str, autofocus: bool = False) -> str:
