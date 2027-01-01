@@ -58,6 +58,12 @@ def takes_json(param: Param) -> bool:
     return param.is_structured and not is_group(param)
 
 
+def list_as_json(param: Param) -> bool:
+    if param.kind != "list" or not isinstance(param.default, CONTAINERS):
+        return False
+    return any(text.splitlines() != [text] for text in map(item_text, param.default))
+
+
 def is_checklist(param: Param) -> bool:
     return param.kind == "list" and param.item_kind == "choice"
 
@@ -109,7 +115,8 @@ def gather(param: Param, name: str, fields: Fields, files: Files) -> Raw | None:
         return Raw(fields[name]) if fields.get(name) else None
 
     text = first(fields, name)
-    if param.kind in ("list", "dict") and not takes_json(param):
+    json_list = list_as_json(param) and text.lstrip().startswith("[")
+    if param.kind in ("list", "dict") and not takes_json(param) and not json_list:
         keeps_spaces = param.kind == "list" and param.item_kind == "str"
         lines = [line if keeps_spaces else line.strip() for line in text.splitlines()]
         return Raw([line for line in lines if line]) if text.strip() else None
@@ -284,9 +291,10 @@ def render_control(param: Param, text: str, extra: str = "") -> str:
     if param.kind in ("choice", "bool"):
         return render_select(param, text, attributes, required)
     if takes_json(param) or param.kind in ("list", "dict"):
-        usual = json_hint(param) if takes_json(param) else LIST_HINT if param.kind == "list" else DICT_HINT
+        as_json = takes_json(param) or list_as_json(param)
+        usual = json_hint(param) if as_json else LIST_HINT if param.kind == "list" else DICT_HINT
         hint = param.input.placeholder or usual
-        css = ' class="code"' if takes_json(param) else ""
+        css = ' class="code"' if as_json else ""
         return (
             f'<textarea dir="auto" {attributes} placeholder="{escape(hint)}"{css}{required}>'
             f"{textarea_body(text)}</textarea>"
@@ -373,7 +381,7 @@ def current_text(param: Param, state: FormState) -> str:
     default = param.default
     if param.required or default is None:
         return ""
-    if takes_json(param):
+    if takes_json(param) or list_as_json(param):
         return to_text(default) or ""
     if param.kind == "bool":
         return "true" if default else "false"

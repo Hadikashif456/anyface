@@ -8,6 +8,7 @@ from enum import Enum
 from html import escape, unescape
 from pathlib import Path
 from typing import Annotated, Literal
+from urllib.parse import urlencode
 
 import pytest
 from web_helpers import post_form
@@ -408,6 +409,74 @@ def test_textarea_form_value_keeps_a_leading_line_break(value: str, lead: str):
 
     html = render_inputs(app.specs["pick"], FormState(fields={"items": [value]}))
     assert f">{lead}{escape(value)}</textarea>" in html
+
+
+@pytest.mark.parametrize(
+    ("default", "shown"),
+    [
+        (["a", "", "b"], '[\n  "a",\n  "",\n  "b"\n]'),
+        (["a\nb", "c"], '[\n  "a\\nb",\n  "c"\n]'),
+        (["a\u2028b"], '[\n  "a\u2028b"\n]'),
+        ([], ""),
+        (["a", "b"], "a\nb"),
+    ],
+)
+def test_a_list_default_comes_back_from_the_web_form_unchanged(default: list[str], shown: str):
+    app = App()
+
+    @app
+    def show(parts: list[str] = default) -> list[str]:
+        return parts
+
+    with closing(WebApp(list(app.specs.values()), "Tools")) as web:
+        page = web.handle_get("/run/show").body.decode()
+        body = re.search(r'<textarea[^>]*name="parts"[^>]*>(.*?)</textarea>', page, re.S)[1]
+        assert unescape(body) == shown
+        post_form(web, "/run/show", "application/x-www-form-urlencoded", urlencode({"parts": unescape(body)}).encode())
+        (job,) = web.jobs.values()
+        assert job.run.state == "done", job.run.error
+        assert job.run.result == default
+
+
+def test_an_empty_item_kept_when_other_items_are_edited():
+    app = App()
+
+    @app
+    def show(parts: list[str] = ["a", "", "b"]) -> list[str]:  # noqa: B006
+        return parts
+
+    with closing(WebApp(list(app.specs.values()), "Tools")) as web:
+        body = urlencode({"parts": '["x", "", "b"]'}).encode()
+        post_form(web, "/run/show", "application/x-www-form-urlencoded", body)
+        (job,) = web.jobs.values()
+        assert job.run.result == ["x", "", "b"]
+
+
+def test_a_blank_line_added_to_a_list_is_still_left_out():
+    app = App()
+
+    @app
+    def show(parts: list[str] = ["a", "b"]) -> list[str]:  # noqa: B006
+        return parts
+
+    with closing(WebApp(list(app.specs.values()), "Tools")) as web:
+        body = urlencode({"parts": "a\n\nb\n"}).encode()
+        post_form(web, "/run/show", "application/x-www-form-urlencoded", body)
+        (job,) = web.jobs.values()
+        assert job.run.result == ["a", "b"]
+
+
+def test_plain_lines_still_work_where_a_list_is_shown_as_json():
+    app = App()
+
+    @app
+    def show(parts: list[str] = ["a", "", "b"]) -> list[str]:  # noqa: B006
+        return parts
+
+    with closing(WebApp(list(app.specs.values()), "Tools")) as web:
+        post_form(web, "/run/show", "application/x-www-form-urlencoded", urlencode({"parts": "x\ny"}).encode())
+        (job,) = web.jobs.values()
+        assert job.run.result == ["x", "y"]
 
 
 def test_custom_textarea_keeps_a_leading_line_break(monkeypatch):

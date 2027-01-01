@@ -34,6 +34,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - A percent sign in a function's description is shown once in `--help`, not twice.
 - Cutting off CLI output, as in `tool.py | head -1`, no longer prints a `BrokenPipeError` traceback; the tool just stops.
 - The web form keeps a line break at the start of a result or of a text box.
+- The web form keeps empty items and line breaks in the default of a list.
 - When the server is busy, the web form keeps typed values except secrets and asks users to reselect uploaded files.
 - Reloading a quick web result shows the saved result without running the function again.
 - After a run, the web form moves to the result or the error instead of the first field.
