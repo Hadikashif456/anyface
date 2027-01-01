@@ -14,6 +14,7 @@ import pytest
 from web_helpers import post_form
 
 from anyface import App, Limits, register_type
+from anyface.convert import closest_name
 from anyface.forms import FormState, render_inputs
 from anyface.results import file_block, output_block, text_block
 from anyface.web import WebApp
@@ -72,7 +73,8 @@ def test_cli_errors_in_a_command_show_that_commands_usage(capsys):
         app.run(["scale", "--sise", "3"], prog="tools.py")
     assert error.value.code == 2
     assert capsys.readouterr().err == (
-        "usage: tools.py scale [-h] [--size SIZE]\ntools.py scale: error: unrecognized arguments: --sise 3\n"
+        "usage: tools.py scale [-h] [--size SIZE]\n"
+        "tools.py scale: error: unrecognized arguments: --sise 3. Did you mean '--size'?\n"
     )
 
     with pytest.raises(SystemExit) as error:
@@ -94,8 +96,107 @@ def test_cli_errors_with_one_function_still_show_the_program_usage(capsys):
         app.run(["--sise", "3"], prog="tools.py")
     assert error.value.code == 2
     assert capsys.readouterr().err == (
-        "usage: tools.py [-h] [--size SIZE]\ntools.py: error: unrecognized arguments: --sise 3\n"
+        "usage: tools.py [-h] [--size SIZE]\n"
+        "tools.py: error: unrecognized arguments: --sise 3. Did you mean '--size'?\n"
     )
+
+
+def test_cli_suggests_the_closest_command(capsys):
+    app = App()
+
+    @app
+    def count_file(file: str) -> int:
+        return len(file.splitlines())
+
+    @app
+    def count_lines(file: str) -> int:
+        return len(file.splitlines())
+
+    @app
+    def loud(text: str) -> str:
+        return text.upper()
+
+    with pytest.raises(SystemExit) as error:
+        app.run(["cuont-file", "notes.txt"], prog="tools.py")
+    assert error.value.code == 2
+    assert "Did you mean 'count-file'?" in capsys.readouterr().err
+
+    with pytest.raises(SystemExit) as error:
+        app.run(["zzzz", "notes.txt"], prog="tools.py")
+    assert error.value.code == 2
+    assert "Did you mean" not in capsys.readouterr().err
+
+
+def test_cli_suggests_the_closest_option(capsys):
+    app = App()
+
+    @app
+    def scale(size: int = 1) -> int:
+        return size
+
+    @app
+    def rotate(degrees: int = 90) -> int:
+        return degrees
+
+    with pytest.raises(SystemExit):
+        app.run(["scale", "--sise=3"], prog="tools.py")
+    assert "Did you mean '--size'?" in capsys.readouterr().err
+
+    with pytest.raises(SystemExit) as error:
+        app.run(["scale", "--zzzz", "3"], prog="tools.py")
+    assert error.value.code == 2
+    err = capsys.readouterr().err
+    assert "unrecognized arguments: --zzzz 3\n" in err
+    assert "Did you mean" not in err
+
+    with pytest.raises(SystemExit):
+        app.run(["rotate", "--sise", "3"], prog="tools.py")
+    assert "Did you mean" not in capsys.readouterr().err
+
+
+def test_cli_suggests_the_closest_choice(capsys):
+    app = App()
+
+    @app
+    def paint(style: Literal["short", "long", "bright"] = "short") -> str:
+        return style
+
+    with pytest.raises(SystemExit) as error:
+        app.run(["--style", "shrot"], prog="tools.py")
+    assert error.value.code == 2
+    assert capsys.readouterr().err.endswith(
+        "tools.py: error: --style: 'shrot' is not one of: short, long, bright. Did you mean 'short'?\n"
+    )
+
+    with pytest.raises(SystemExit) as error:
+        app.run(["--style", "zzzz"], prog="tools.py")
+    assert error.value.code == 2
+    err = capsys.readouterr().err
+    assert "--style: 'zzzz' is not one of: short, long, bright\n" in err
+    assert "Did you mean" not in err
+
+
+def test_a_very_long_name_is_not_compared(monkeypatch):
+    def compare(*args, **options):
+        raise AssertionError("compared")
+
+    monkeypatch.setattr("anyface.convert.difflib.get_close_matches", compare)
+    assert closest_name("x" * 1_000_000, ["short"]) is None
+
+
+def test_cli_suggests_the_closest_server_option(capsys):
+    from anyface.app import parse_server_options
+
+    with pytest.raises(SystemExit) as error:
+        parse_server_options(["--web", "--prot", "9000"], "tools.py")
+    assert error.value.code == 2
+    err = capsys.readouterr().err
+    assert err.endswith("tools.py: error: unrecognized arguments: --prot 9000. Did you mean '--port'?\n")
+
+    with pytest.raises(SystemExit) as error:
+        parse_server_options(["--web", "--zzzz", "9000"], "tools.py")
+    assert error.value.code == 2
+    assert "Did you mean" not in capsys.readouterr().err
 
 
 def test_cli_help_displays_docstring_examples(capsys):

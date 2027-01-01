@@ -5,6 +5,7 @@ import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 
+from anyface.cli import Parser
 from anyface.security import DEFAULT_TOKEN_ENV
 
 DEFAULT_MAX_RUNS = 64
@@ -31,7 +32,7 @@ class ServerOptions:
 
 
 def server_parser(prog: str) -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog=prog, description="Serve the registered functions.")
+    parser = Parser(prog=prog, description="Serve the registered functions.")
     parser.add_argument("--web", action="store_true", help="open a web form in the browser")
     parser.add_argument("--api", action="store_true", help="serve a REST API with OpenAPI docs (under /api with --web)")
     parser.add_argument("--mcp", action="store_true", help="serve an MCP server over stdio")

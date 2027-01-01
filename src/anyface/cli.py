@@ -9,7 +9,7 @@ import sys
 from collections.abc import Iterator, Sequence
 from typing import Any, NoReturn
 
-from anyface.convert import choice_label, duration_text
+from anyface.convert import choice_label, closest_name, duration_text
 from anyface.errors import ConversionError, Key
 from anyface.output import buffer_contents, to_json, to_line, to_text
 from anyface.params import COMMAND_LINE, CONTAINERS, Param, has_values
@@ -28,10 +28,30 @@ TEXT_FORMATS = {
 METAVARS = {"bytes": "FILE", "model": "JSON", "dict": "JSON", "tuple": "JSON", "any": "JSON", "list": "JSON"}
 STARTS_WITH_MINUS = re.compile(r"^-\.?\d")
 SERVER_HINT = "Run with --web for a browser form, --api for a REST API or --mcp for an MCP server."
+UNRECOGNIZED_ARGUMENTS = "unrecognized arguments: "
 
 
 class ClashingOptions(ValueError):
     pass
+
+
+def option_suggestion(parser: argparse.ArgumentParser, message: str) -> str | None:
+    if not message.startswith(UNRECOGNIZED_ARGUMENTS):
+        return None
+    options = [name for action in parser._actions for name in action.option_strings]
+    suggestions: list[str] = []
+    for word in message.removeprefix(UNRECOGNIZED_ARGUMENTS).split():
+        flag = word.split("=", 1)[0]
+        if not flag.startswith("-") or STARTS_WITH_MINUS.match(flag):
+            continue
+        match = closest_name(flag, options)
+        if match is not None and match not in suggestions:
+            suggestions.append(match)
+    if not suggestions:
+        return None
+    if len(suggestions) == 1:
+        return f"Did you mean {suggestions[0]!r}?"
+    return "Did you mean " + " or ".join(repr(name) for name in suggestions) + "?"
 
 
 class Parser(argparse.ArgumentParser):
@@ -45,6 +65,22 @@ class Parser(argparse.ArgumentParser):
             super()._print_message(message, file)
         except UnicodeEncodeError:
             write_raw(message.encode("utf-8", errors="replace"))
+
+    def error(self, message: str) -> NoReturn:
+        suggestion = option_suggestion(self, message)
+        super().error(f"{message}. {suggestion}" if suggestion else message)
+
+    def _check_value(self, action: argparse.Action, value: Any) -> None:
+        try:
+            super()._check_value(action, value)
+        except argparse.ArgumentError as error:
+            if action.choices is None or "meant" in error.message:
+                raise
+            names = [str(choice) for choice in action.choices]
+            match = closest_name(str(value), names)
+            if match is None:
+                raise
+            raise argparse.ArgumentError(action, f"{error.message}. Did you mean {match!r}?") from None
 
 
 def add_all(parser: argparse.ArgumentParser, spec: FunctionSpec) -> None:
