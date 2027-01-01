@@ -44,9 +44,21 @@ TRUSTED = Access()
 
 
 def create_mcp(
-    specs: list[FunctionSpec], title: str, *, runner: Runner | None = None, access: Access = TRUSTED, **options: Any
+    specs: list[FunctionSpec],
+    title: str,
+    *,
+    runner: Runner | None = None,
+    access: Access = TRUSTED,
+    version: str | None = None,
+    **options: Any,
 ) -> Any:
-    server = server_class()(title, **options)
+    kind = server_class()
+    if version and "version" in inspect.signature(kind).parameters:
+        options["version"] = version
+        version = None
+    server = kind(title, **options)
+    if version:
+        server._mcp_server.version = version
     shared = runner or Runner()
     for spec in specs:
         server.add_tool(
@@ -290,6 +302,7 @@ def create_mcp_http(specs: list[FunctionSpec], title: str, options: ServerOption
         title,
         runner=Runner(options.timeout, options.max_runs),
         access=Access(server_paths=local or options.allow_server_paths, show_errors=local),
+        version=options.version,
         **({} if on_app else settings),
     )
     app = server.streamable_http_app(**(settings if on_app else {}))
@@ -315,8 +328,16 @@ class ProtocolStdout:
         return getattr(sys.stderr, name)
 
 
-def serve_mcp(specs: list[FunctionSpec], title: str, timeout: float | None = None, max_runs: int | None = None) -> None:
-    server = create_mcp(specs, title, runner=Runner(timeout, max_runs) if max_runs else Runner(timeout))
+def serve_mcp(
+    specs: list[FunctionSpec],
+    title: str,
+    timeout: float | None = None,
+    max_runs: int | None = None,
+    version: str | None = None,
+) -> None:
+    server = create_mcp(
+        specs, title, runner=Runner(timeout, max_runs) if max_runs else Runner(timeout), version=version
+    )
     if type(server).__name__ == "FastMCP" and hasattr(sys.stdout, "buffer"):
         stdout: Any = ProtocolStdout(sys.stdout)
         sys.stdout = stdout

@@ -118,7 +118,13 @@ class App:
         else:
             from anyface.mcp_server import serve_mcp
 
-            serve_mcp(self.specs_for("mcp"), title, timeout=options.timeout, max_runs=options.max_runs)
+            serve_mcp(
+                self.specs_for("mcp"),
+                title,
+                timeout=options.timeout,
+                max_runs=options.max_runs,
+                version=options.version,
+            )
 
     def serve(
         self,
