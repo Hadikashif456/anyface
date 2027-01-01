@@ -400,9 +400,20 @@ def allows_extra(model: Any) -> bool:
     return hasattr(model, "model_validate") and model.model_config.get("extra") == "allow"
 
 
+def problem_message(problem: dict[str, Any]) -> str:
+    if problem.get("type") in ("value_error", "assertion_error"):
+        ctx = problem.get("ctx")
+        if isinstance(ctx, dict) and "error" in ctx:
+            text = str(ctx["error"])
+            if text:
+                return text
+    return str(problem["msg"])
+
+
 def problem_text(problem: dict[str, Any]) -> str:
     place = ".".join(map(str, problem["loc"]))
-    return f"{place}: {problem['msg']}" if place else str(problem["msg"])
+    message = problem_message(problem)
+    return f"{place}: {message}" if place else message
 
 
 def listed_problems(error: Any) -> list[dict[str, Any]]:
@@ -427,7 +438,7 @@ def model_error(error: Exception, path: tuple[PathPart, ...]) -> ConversionError
     problems = listed_problems(error)
     if not problems:
         return ConversionError(own_words(error), path)
-    message = "; ".join([str(problems[0]["msg"]), *(problem_text(problem) for problem in problems[1:])])
+    message = "; ".join([problem_message(problems[0]), *(problem_text(problem) for problem in problems[1:])])
     return ConversionError(message, (*path, *problems[0]["loc"]))
 
 

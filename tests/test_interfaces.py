@@ -1637,7 +1637,8 @@ def test_dataclass_and_pydantic_parameters_work_in_every_interface(capsys):
     assert capsys.readouterr().out == "800x600 sharpen=True 2026-01-02 +7\n"
     with pytest.raises(SystemExit):
         app.run(["--size-width", "8", "--window-start", "2026-01-02", "--window-days", "0"])
-    assert "--window-days: Value error, needs at least one day" in capsys.readouterr().err
+    err = capsys.readouterr().err
+    assert "--window-days: needs at least one day" in err and "Value error," not in err
 
     specs = list(app.specs.values())
     with closing(WebApp(specs, "Tools", command=["python", "app.py"])) as web:
@@ -1659,6 +1660,99 @@ def test_dataclass_and_pydantic_parameters_work_in_every_interface(capsys):
     server = create_mcp(specs, "Tools")
     result = asyncio.run(server.call_tool("plan", {"size": {"width": 5, "sharpen": True}}))
     assert "5x600 sharpen=True" in str(result)
+
+
+@pytest.mark.parametrize("kind", ["value", "assertion"])
+def test_pydantic_validator_messages_omit_value_and_assertion_prefixes(capsys, kind):
+    pytest.importorskip("fastapi")
+    pytest.importorskip("httpx")
+    pytest.importorskip("mcp")
+    from typing import Annotated
+
+    from fastapi.testclient import TestClient
+    from pydantic import AfterValidator, BaseModel, model_validator
+
+    from anyface.mcp_server import create_mcp
+    from anyface.rest import create_api
+
+    class Range(BaseModel):
+        lo: int
+        hi: int
+
+        @model_validator(mode="after")
+        def ordered(self) -> "Range":
+            if self.lo > self.hi:
+                if kind == "value":
+                    raise ValueError("lo is above hi")
+                raise AssertionError("lo is above hi")
+            return self
+
+    def non_empty(value: str) -> str:
+        if not value:
+            if kind == "value":
+                raise ValueError("name is empty")
+            raise AssertionError("name is empty")
+        return value
+
+    app = App()
+
+    @app
+    def span(r: Range, label: Annotated[str, AfterValidator(non_empty)] = "ok") -> str:
+        return f"{label}:{r.lo}-{r.hi}"
+
+    with pytest.raises(SystemExit):
+        app.run(["--r-lo", "5", "--r-hi", "1"], prog="tool")
+    cli_err = capsys.readouterr().err
+    assert "r: lo is above hi" in cli_err
+    assert "Value error," not in cli_err and "Assertion failed," not in cli_err
+
+    with pytest.raises(SystemExit):
+        app.run(["--r-lo", "1", "--r-hi", "5", "--label", ""], prog="tool")
+    label_err = capsys.readouterr().err
+    assert "--label: name is empty" in label_err
+    assert "Value error," not in label_err and "Assertion failed," not in label_err
+
+    specs = list(app.specs.values())
+    with closing(WebApp(specs, "Tools")) as web:
+        page = post_form(web, "/run/span", "application/x-www-form-urlencoded", b"r.lo=5&r.hi=1").body.decode()
+        assert "lo is above hi" in page
+        assert "Value error," not in page and "Assertion failed," not in page
+
+    client = TestClient(create_api(specs, "Tools"), base_url="http://localhost")
+    response = client.post("/span", json={"r": {"lo": 5, "hi": 1}})
+    assert response.status_code == 422
+    assert response.json()["detail"] == [{"type": "value_error", "loc": ["body", "r"], "msg": "lo is above hi"}]
+
+    server = create_mcp(specs, "Tools")
+    with pytest.raises(Exception) as exc_info:
+        asyncio.run(server.call_tool("span", {"r": {"lo": 5, "hi": 1}}))
+    mcp_err = str(exc_info.value)
+    assert "r: lo is above hi" in mcp_err
+    assert "Value error," not in mcp_err and "Assertion failed," not in mcp_err
+
+
+def test_pydantic_non_validator_error_messages_stay_unchanged():
+    pydantic = pytest.importorskip("pydantic")
+
+    from anyface.errors import ConversionError
+    from anyface.params import model_error
+
+    class Range(pydantic.BaseModel):
+        lo: int
+        hi: int = pydantic.Field(gt=0)
+
+    with pytest.raises(pydantic.ValidationError) as exc_info:
+        Range(lo="not-a-number", hi=1)  # type: ignore[arg-type]
+    parsed = model_error(exc_info.value, ("r",))
+    assert isinstance(parsed, ConversionError)
+    assert parsed.path == ("r", "lo")
+    assert "Input should be a valid integer" in parsed.message
+
+    with pytest.raises(pydantic.ValidationError) as limit_exc:
+        Range(lo=1, hi=0)
+    limit_error = model_error(limit_exc.value, ("r",))
+    assert limit_error.path == ("r", "hi")
+    assert "Input should be greater than 0" in limit_error.message
 
 
 def test_set_and_tuple_parameters_arrive_as_their_own_type(capsys):
