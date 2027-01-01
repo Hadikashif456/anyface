@@ -346,3 +346,58 @@ def test_empty_zip_download_keeps_its_extension():
         pass
     assert guess_suffix(out.getvalue()) == ".zip"
     assert guess_suffix(out.getvalue()[:4]) == ".bin"
+
+
+def test_a_script_under_optimized_python_shows_help_without_descriptions_and_runs(tmp_path):
+    script = tmp_path / "optimized.py"
+    script.write_text(
+        "import anyface\n"
+        'app = anyface.App(title="Tools")\n'
+        "@app\n"
+        "def shout(text: str):\n"
+        '    """Shout it loud."""\n'
+        "    return text.upper()\n"
+        "app.run()\n",
+        encoding="utf-8",
+    )
+    help_done = subprocess.run(
+        [sys.executable, "-OO", str(script), "--help"], capture_output=True, text=True, timeout=60
+    )
+    assert help_done.returncode == 0, help_done.stderr
+    assert "text" in help_done.stdout and "Shout it loud." not in help_done.stdout
+    run_done = subprocess.run([sys.executable, "-OO", str(script), "hi"], capture_output=True, text=True, timeout=60)
+    assert run_done.returncode == 0, run_done.stderr
+    assert "HI" in run_done.stdout
+
+
+def test_a_script_under_optimized_python_serves_the_web_form(tmp_path):
+    script = tmp_path / "optimized_web.py"
+    script.write_text(
+        "import socket, threading, time, urllib.request, anyface\n"
+        'app = anyface.App(title="Tools")\n'
+        "@app\n"
+        "def shout(text: str):\n"
+        '    """Shout it loud."""\n'
+        "    return text.upper()\n"
+        "probe = socket.socket()\n"
+        "probe.bind(('127.0.0.1', 0))\n"
+        "port = probe.getsockname()[1]\n"
+        "probe.close()\n"
+        "threading.Thread(target=app.run, args=(['--web', '--host', '127.0.0.1', '--port', str(port)],), "
+        "daemon=True).start()\n"
+        "for _ in range(300):\n"
+        "    try:\n"
+        "        with urllib.request.urlopen(f'http://127.0.0.1:{port}/health', timeout=5) as response:\n"
+        "            assert response.status == 200\n"
+        "        with urllib.request.urlopen(f'http://127.0.0.1:{port}/', timeout=5) as response:\n"
+        "            page = response.read().decode()\n"
+        "        assert '<form' in page and 'Shout it loud.' not in page\n"
+        "        break\n"
+        "    except OSError:\n"
+        "        time.sleep(0.1)\n"
+        "else:\n"
+        "    raise SystemExit('web form did not start')\n",
+        encoding="utf-8",
+    )
+    done = subprocess.run([sys.executable, "-OO", str(script)], capture_output=True, text=True, timeout=60)
+    assert done.returncode == 0, done.stderr
