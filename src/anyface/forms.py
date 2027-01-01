@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field, replace
 from html import escape
 from pathlib import Path
@@ -28,6 +29,7 @@ TEXT_HINTS = {
     "ipv4network": "192.0.2.0/24",
     "ipv6network": "2001:db8::/32",
 }
+WORD_START = re.compile(r"(?<=[a-z])(?=[A-Z])|(?<=[A-Z0-9])(?=[A-Z](?!s(?![a-z]))[a-z])")
 
 
 @dataclass(frozen=True)
@@ -45,7 +47,12 @@ class Raw:
 
 
 def title_case(name: str) -> str:
-    return name.replace("_", " ").strip().capitalize()
+    if "_" in name:
+        return name.replace("_", " ").strip().capitalize()
+    first, *rest = WORD_START.sub(" ", name).split()
+    words = [first if first.isupper() else first.capitalize()]
+    words += [word if word.isupper() and len(word) > 1 else word.lower() for word in rest]
+    return " ".join(words)
 
 
 def is_group(param: Param) -> bool:

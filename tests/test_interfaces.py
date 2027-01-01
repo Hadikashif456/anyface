@@ -16,7 +16,7 @@ from web_helpers import post_form
 
 from anyface import App, Limits, register_type
 from anyface.convert import closest_name
-from anyface.forms import FormState, render_inputs
+from anyface.forms import FormState, render_inputs, title_case
 from anyface.results import file_block, output_block, result_parts, text_block
 from anyface.web import WebApp
 
@@ -2383,3 +2383,27 @@ def test_web_form_marks_user_text_with_automatic_direction():
     assert '<pre dir="ltr">greet --name=مرحبا</pre>' in page
     assert "unicode-bidi: plaintext" in page
     assert "text-align: start" in page
+
+
+@pytest.mark.parametrize(
+    ("name", "label"),
+    [
+        ("max_width", "Max width"),
+        ("maxWidth", "Max width"),
+        ("userID", "User ID"),
+        ("userIDs", "User ids"),
+        ("parseHTMLPage", "Parse HTML page"),
+        ("maxWidth2", "Max width2"),
+        ("width2Max", "Width2 max"),
+        ("sha256", "Sha256"),
+        ("mp3_file", "Mp3 file"),
+        ("API_KEY", "Api key"),
+        ("H2O", "H2O"),
+        ("URL", "URL"),
+        ("x", "X"),
+        ("größeMax", "Größe max"),
+        ("名前", "名前"),
+    ],
+)
+def test_title_case_splits_camel_case_names_into_words(name, label):
+    assert title_case(name) == label
