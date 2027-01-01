@@ -81,7 +81,7 @@ class App:
         title = self.title or Path(program_name()).stem or "anyface"
 
         if argv[:1] == ["--completion"]:
-            print(completion(self.specs_for("cli"), argv[1:], prog), end="")
+            print(completion(self.specs_for("cli"), argv[1:], prog, self.version), end="")
             return None
         words = argv[: argv.index("--")] if "--" in argv else argv
         if not any(flag in words for flag in SERVER_FLAGS):
@@ -222,14 +222,14 @@ def reload_in_child(
     return True
 
 
-def completion(specs: list[FunctionSpec], args: list[str], prog: str) -> str:
+def completion(specs: list[FunctionSpec], args: list[str], prog: str, version: str | None = None) -> str:
     from anyface.completion import SHELLS, completion_script
     from anyface.options import server_parser
 
     if len(args) != 1 or args[0] not in SHELLS:
         raise SystemExit(f"usage: {prog} --completion {{{','.join(SHELLS)}}}")
     flags = [flag for action in server_parser(prog)._actions for flag in action.option_strings if flag != "-h"]
-    return completion_script(specs, prog, args[0], flags)
+    return completion_script(specs, prog, args[0], flags, version)
 
 
 def __getattr__(name: str) -> Any:
