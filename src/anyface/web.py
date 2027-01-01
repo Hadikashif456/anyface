@@ -643,6 +643,29 @@ def make_handler(app: WebApp) -> type[BaseHTTPRequestHandler]:
             if refused is not None or response.status in UNREAD_STATUSES:
                 self.discard_rest()
 
+        def do_PUT(self) -> None:
+            self.method_not_allowed()
+
+        def do_DELETE(self) -> None:
+            self.method_not_allowed()
+
+        def do_PATCH(self) -> None:
+            self.method_not_allowed()
+
+        def do_OPTIONS(self) -> None:
+            self.method_not_allowed()
+
+        def method_not_allowed(self) -> None:
+            refused = app.guard(self.command, self.path, self.header_map())
+            self.reply(
+                refused
+                or replace(
+                    message_page(405, "Method not allowed", "This page only answers GET, HEAD and POST."),
+                    headers=(("Allow", "GET, HEAD, POST"),),
+                )
+            )
+            self.discard_rest()
+
         def discard_rest(self) -> None:
             self.close_connection = True
             deadline = time.monotonic() + DISCARD_SECONDS
