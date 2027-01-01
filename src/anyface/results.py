@@ -3,6 +3,7 @@ from __future__ import annotations
 import csv
 import dataclasses
 import io
+import math
 import re
 from collections.abc import Callable, Mapping
 from html import escape
@@ -125,10 +126,19 @@ def has_fields(value: Any) -> bool:
     )
 
 
-def csv_cell(value: Any) -> str:
+def table_value(value: Any) -> Any:
     plain = to_jsonable(value)
+    if plain is None and isinstance(value, float) and not math.isfinite(value):
+        return float(value)
+    return plain
+
+
+def csv_cell(value: Any) -> str:
+    plain = table_value(value)
     if plain is None:
         return ""
+    if isinstance(plain, float):
+        return str(plain)
     if isinstance(plain, str):
         return "'" + plain if plain.lstrip().startswith(("=", "+", "-", "@")) else plain
     return dump_json(plain)
@@ -188,7 +198,7 @@ def color_swatch(text: str) -> str:
 
 
 def table_cell(value: Any) -> str:
-    plain = to_jsonable(value)
+    plain = table_value(value)
     if plain is None:
         return '<td dir="auto"></td>'
     if is_number(plain):
