@@ -5,6 +5,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ## [Unreleased]
 
 ### Added
+- A misspelled field in the REST API or MCP gets a suggestion, such as `did you mean 'width'?`
 - The terminal shows a progress bar when the total is known.
 - `App(version=...)` is the version that MCP clients see.
 - Docstring examples appear in the REST API docs and in MCP tool descriptions.

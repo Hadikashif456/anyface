@@ -19,7 +19,7 @@ from anyface.options import DEFAULT_MAX_UPLOAD_MB, MEGABYTE, ServerOptions, clea
 from anyface.output import buffer_contents, guess_suffix, to_json, to_jsonable
 from anyface.params import Param
 from anyface.progress import RunCancelled
-from anyface.schema import input_schema, read_arguments, result_schema
+from anyface.schema import input_schema, read_arguments, result_schema, unknown_parameter
 from anyface.security import is_local, is_same_origin, is_trusted_host, tokens_match, trusted_hosts, warn_if_public
 from anyface.server import RunningServer, bind_socket, start_uvicorn
 from anyface.spec import FunctionSpec
@@ -265,7 +265,7 @@ def read_form(
     params = {param.name: param for param in spec.params}
     values: dict[str, Any] = {}
     unknown = [name for name in [*fields, *files] if name not in params]
-    errors = [ConversionError(f"{spec.name}() has no parameter with this name", (name,)) for name in unknown]
+    errors = [ConversionError(unknown_parameter(spec, name), (name,)) for name in unknown]
     for name, param in params.items():
         if name not in fields and name not in files:
             if param.required:

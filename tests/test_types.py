@@ -190,7 +190,7 @@ def test_unknown_arguments_are_refused():
 
     values, errors = read_arguments(build_spec(add), {"first": 1, "secnd": 2})
     assert values == {"first": 1}
-    assert [str(error) for error in errors] == ["secnd: add() has no parameter with this name"]
+    assert [str(error) for error in errors] == ["secnd: add() has no parameter with this name; did you mean 'second'?"]
 
 
 def test_an_unresolvable_return_hint_does_not_stop_a_function():

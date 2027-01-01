@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import difflib
 import enum
 from typing import Any
 
@@ -136,15 +137,17 @@ def result_schema(spec: FunctionSpec) -> dict[str, Any] | None:
     return described(spec.returns, output=True) if spec.returns is not None else None
 
 
+def unknown_parameter(spec: FunctionSpec, name: str) -> str:
+    close = difflib.get_close_matches(name, [param.name for param in spec.params], n=1)
+    hint = f"; did you mean {close[0]!r}?" if close else ""
+    return f"{spec.name}() has no parameter with this name{hint}"
+
+
 def read_arguments(spec: FunctionSpec, arguments: Any) -> tuple[dict[str, Any], list[ConversionError]]:
     if not isinstance(arguments, dict):
         return {}, [ConversionError("the body must be a JSON object with one field per parameter")]
     names = {param.name for param in spec.params}
-    errors = [
-        ConversionError(f"{spec.name}() has no parameter with this name", (name,))
-        for name in arguments
-        if name not in names
-    ]
+    errors = [ConversionError(unknown_parameter(spec, name), (name,)) for name in arguments if name not in names]
     values = {}
     for param in spec.params:
         if param.name not in arguments:
