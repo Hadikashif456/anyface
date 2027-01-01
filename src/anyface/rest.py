@@ -234,7 +234,7 @@ async def read_request(request: Any, spec: FunctionSpec, folder: Folder, limits:
         if body and not is_json:
             raise Rejected(415, "Send the arguments as JSON, with 'Content-Type: application/json'.")
         try:
-            given = read_json(body) if body else {}
+            given = read_json(body, unique_keys=True) if body else {}
         except ValueError as error:
             raise Rejected(422, [{"type": "json_invalid", "loc": ["body"], "msg": str(error)}]) from None
         values, errors = read_arguments(spec, given)

@@ -436,9 +436,23 @@ def finite_float(text: str) -> float:
     return value
 
 
-def read_json(text: str | bytes) -> Any:
+def reject_duplicate_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    result: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"{quoted(key)} appears more than once in the JSON object")
+        result[key] = value
+    return result
+
+
+def read_json(text: str | bytes, *, unique_keys: bool = False) -> Any:
     try:
-        return json.loads(text, parse_constant=reject_constant, parse_float=finite_float)
+        return json.loads(
+            text,
+            parse_constant=reject_constant,
+            parse_float=finite_float,
+            object_pairs_hook=reject_duplicate_keys if unique_keys else None,
+        )
     except UnicodeDecodeError:
         raise ValueError("the JSON must be UTF-8 text") from None
     except RecursionError:
