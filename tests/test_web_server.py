@@ -160,7 +160,12 @@ def test_live_page_lists_the_latest_items_of_a_running_generator():
 
 @pytest.mark.parametrize(
     ("function_limit", "server_limit", "shown"),
-    [(10, None, "Stops after 10 seconds."), (None, 20, "Stops after 20 seconds."), (30, 20, "Stops after 20 seconds."), (None, None, None)],
+    [
+        (10, None, "Stops after 10 seconds."),
+        (None, 20, "Stops after 20 seconds."),
+        (30, 20, "Stops after 20 seconds."),
+        (None, None, None),
+    ],
 )
 def test_running_page_says_how_long_a_function_may_run(function_limit, server_limit, shown):
     release = threading.Event()
