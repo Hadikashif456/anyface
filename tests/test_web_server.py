@@ -74,6 +74,16 @@ def test_the_web_server_answers_odd_requests_with_an_error(server, headers, stat
     assert b"Server: anyface\r\n" in answer and b"Python" not in answer
 
 
+@pytest.mark.parametrize("method", [b"PUT", b"DELETE", b"PATCH", b"OPTIONS"])
+def test_the_web_server_answers_other_methods_with_405(server, method):
+    answer = raw_request(server, method + b" / HTTP/1.1\r\nHost: localhost\r\nContent-Length: 0\r\n\r\n")
+    assert answer.startswith(b"HTTP/1.0 405 ")
+    assert b"Allow: GET, HEAD, POST\r\n" in answer
+    assert b"X-Content-Type-Options: nosniff\r\n" in answer
+    assert b"Method not allowed" in answer and b"Python" not in answer
+    assert raw_request(server, b"GET /health HTTP/1.1\r\nHost: localhost\r\n\r\n").startswith(b"HTTP/1.0 200 ")
+
+
 def test_the_web_server_runs_a_form_and_answers_head_without_a_body(server):
     body = b"number=21"
     head = (
