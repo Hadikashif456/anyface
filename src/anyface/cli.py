@@ -126,7 +126,10 @@ def run_cli(specs: list[FunctionSpec], argv: Sequence[str], prog: str) -> Any:
     if isinstance(contents, (bytes, bytearray)):
         write_bytes(bytes(contents))
         return result
-    text = to_text(result)
+    try:
+        text = to_text(result)
+    except ValueError as error:
+        raise SystemExit(f"anyface: {error}") from None
     if text is not None:
         write_line(text)
     return result

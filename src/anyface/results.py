@@ -3,14 +3,13 @@ from __future__ import annotations
 import csv
 import dataclasses
 import io
-import json
 import re
 from collections.abc import Callable
 from html import escape
 from pathlib import Path
 from typing import Any
 
-from anyface.output import buffer_contents, frame_rows, key_text, to_jsonable, to_text
+from anyface.output import buffer_contents, dump_json, frame_rows, key_text, to_jsonable, to_text
 
 IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".bmp", ".avif"}
 AUDIO_SUFFIXES = {".wav", ".mp3", ".ogg", ".m4a", ".flac", ".aac"}
@@ -110,7 +109,7 @@ def csv_cell(value: Any) -> str:
         return ""
     if isinstance(plain, str):
         return "'" + plain if plain.lstrip().startswith(("=", "+", "-", "@")) else plain
-    return json.dumps(plain, ensure_ascii=False)
+    return dump_json(plain)
 
 
 def table_delimited(rows: list[dict[Any, Any]], delimiter: str) -> str:
@@ -159,7 +158,7 @@ def table_cell(value: Any) -> str:
         return '<td dir="auto"></td>'
     if is_number(plain):
         return f'<td class="number" dir="auto">{escape(str(plain))}</td>'
-    text = plain if isinstance(plain, str) else json.dumps(plain, ensure_ascii=False)
+    text = plain if isinstance(plain, str) else dump_json(plain)
     return f'<td dir="auto">{linked_text(text)}</td>'
 
 
