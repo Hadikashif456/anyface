@@ -33,6 +33,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - The web form has a Clear form link that brings back the default values.
 - The web form plays returned audio and video files, and its downloads answer `Range` requests, so the player can jump ahead.
 - Files can be dropped on the web form. The field that will take them is highlighted, and a file dropped anywhere else no longer replaces the page.
+- A result or table cell that is a hex color, such as `#2f6f4e`, shows a small sample of the color in the web form.
 - Result pages print with a white background, dark text and multi-page tables with repeated column headings.
 - `docs/cli.md` lists the exit codes of the command line.
 - A mistyped command, option or choice on the command line suggests the closest name, such as `Did you mean '--size'?`.
