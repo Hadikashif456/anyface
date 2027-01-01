@@ -510,11 +510,11 @@ def test_a_result_without_readable_text_gets_a_hint_naming_its_class():
         pass
 
     class Named:
-        def __str__(self):
+        def __str__(self) -> str:
             return "named result"
 
     class Shown:
-        def __repr__(self):
+        def __repr__(self) -> str:
             return "shown result"
 
     hint = to_text(Report())

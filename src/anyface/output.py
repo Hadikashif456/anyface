@@ -108,8 +108,7 @@ def jsonable_value(value: Any, parents: frozenset[int], as_input: bool) -> Any:
     if type(value).__repr__ is object.__repr__ and type(value).__str__ is object.__str__:
         name = f"{type(value).__module__}.{type(value).__qualname__}"
         return well_formed(
-            f"{value} (a {name} object with no readable text. "
-            "Return a dict, a dataclass or text instead.)"
+            f"{value} (a {name} object with no readable text. Return a dict, a dataclass or text instead.)"
         )
     return well_formed(str(value))
 
