@@ -336,7 +336,15 @@ def render_control(param: Param, text: str, extra: str = "") -> str:
     kind = param.custom.html_input if param.custom is not None else "text"
     hint = TEXT_HINTS.get(param.kind) or (param.words().capitalize() if param.kind == "union" else "")
     placeholder = placeholder or (f' placeholder="{escape(hint)}"' if hint else "")
-    return f'<input dir="auto" type="{kind}" {attributes}{placeholder} {value}>'
+    inputmode = ' inputmode="decimal"' if param.kind == "decimal" and decimal_keyboard(param) else ""
+    return f'<input dir="auto" type="{kind}" {attributes}{inputmode}{placeholder} {value}>'
+
+
+def decimal_keyboard(param: Param) -> bool:
+    if param.limits is None:
+        return False
+    lower = param.limits.ge if param.limits.ge is not None else param.limits.gt
+    return lower is not None and lower >= 0
 
 
 def render_select(param: Param, text: str, attributes: str, required: str) -> str:
