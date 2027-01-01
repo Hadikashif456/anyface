@@ -35,7 +35,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - `App(title=..., version=...)` gives a tool's command line a `--version` option that prints its own version, and shows the same version on the REST API's OpenAPI page.
 
 ### Fixed
-- Names such as `maxWidth` and `userID` are split into words in the web form, as in "Max width" and "User ID".
+- Web form labels now split camelCase names into words, so maxWidth shows as "Max width" and userID as "User ID". Names with numbers, like sha256 and mp3_file, stay as one word.
 - A deeply nested result no longer ends in a long `RecursionError` traceback; every interface reports that it is nested too deeply.
 - Ctrl+C stops a command-line function quietly with exit status 130 instead of printing a `KeyboardInterrupt` traceback.
 - In a script with several functions, a mistake in an option shows the usage of that function.
