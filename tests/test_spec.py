@@ -1,3 +1,4 @@
+import math
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from enum import Enum
@@ -8,6 +9,7 @@ from uuid import UUID
 import pytest
 
 from anyface.cli import describe
+from anyface.convert import read_json, to_float
 from anyface.limits import Limits
 from anyface.params import Param
 from anyface.spec import ConversionError, UnsupportedTypeError, build_spec, convert_value
@@ -444,3 +446,15 @@ def test_help_combines_limit_and_default_in_one_brackets():
 
     neither = Param("n", "float", float)
     assert describe(neither) is None
+
+
+def test_float_overflow_raises_too_large():
+    assert to_float("3.14") == 3.14
+    assert math.isinf(to_float("inf"))
+    assert math.isinf(to_float("-inf"))
+    with pytest.raises(ValueError, match="is too large"):
+        to_float("1e400")
+    with pytest.raises(ValueError, match="is too large"):
+        to_float("-1e400")
+    with pytest.raises(ValueError, match="is too large"):
+        read_json('{"x": 1e999}')

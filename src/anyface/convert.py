@@ -5,6 +5,7 @@ import binascii
 import difflib
 import enum
 import json
+import math
 import re
 import sys
 from collections.abc import Callable, Sequence
@@ -94,9 +95,19 @@ def to_int(value: Any) -> int:
 def to_float(value: Any) -> float:
     if isinstance(value, (int, float, str)) and not isinstance(value, bool):
         try:
-            return float(value)
-        except (ValueError, OverflowError):
+            result = float(value)
+        except OverflowError:
+            raise ValueError(f"{quoted(value)} is too large") from None
+        except ValueError:
             pass
+        else:
+            if (
+                math.isinf(result)
+                and isinstance(value, str)
+                and value.strip().lstrip("+-").lower() not in ("inf", "infinity")
+            ):
+                raise ValueError(f"{quoted(value)} is too large")
+            return result
     raise ValueError(f"{quoted(value)} is not a number{number_hint(value)}")
 
 
@@ -418,9 +429,16 @@ def reject_constant(name: str) -> Any:
     raise ValueError(f"{name} is not valid JSON")
 
 
+def finite_float(text: str) -> float:
+    value = float(text)
+    if math.isinf(value):
+        raise ValueError(f"{quoted(text)} is too large")
+    return value
+
+
 def read_json(text: str | bytes) -> Any:
     try:
-        return json.loads(text, parse_constant=reject_constant)
+        return json.loads(text, parse_constant=reject_constant, parse_float=finite_float)
     except UnicodeDecodeError:
         raise ValueError("the JSON must be UTF-8 text") from None
     except RecursionError:
