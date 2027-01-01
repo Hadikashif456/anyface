@@ -353,7 +353,7 @@ def render_select(param: Param, text: str, attributes: str, required: str) -> st
     else:
         choices = [(label, label) for label in param.choice_labels]
     blank = "" if param.required or param.default is not None else '<option dir="auto" value="">(none)</option>'
-    if param.required and not text:
+    if param.required and not text or not blank and not any(value == text for value, _ in choices):
         blank = '<option dir="auto" value="" disabled selected>Choose one</option>'
     options = ""
     for value, label in choices:

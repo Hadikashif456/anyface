@@ -44,6 +44,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - Shell completion offers `--version` when the app has a version.
 
 ### Fixed
+- The web form no longer selects the first choice when the default is not one of the choices.
 - A default that is not one of the choices gives a warning when the function is registered.
 - A default outside its own limits gives a warning when the function is registered.
 - `Limits` that no value can meet, such as `ge=5, le=1`, are refused when the function is registered.

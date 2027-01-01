@@ -2550,3 +2550,18 @@ def test_web_decimal_fields_use_the_decimal_keypad_when_negative_values_are_excl
             web, "/run/prices", "application/x-www-form-urlencoded", b"price=12.50&adjustment=-1.25"
         ).body.decode()
         assert '<pre dir="auto">12.50:-1.25</pre>' in page
+
+
+def test_a_default_that_is_not_a_choice_does_not_select_the_first_one():
+    app = App()
+
+    with pytest.warns(UserWarning, match="'green'"):
+
+        @app
+        def paint(color: Literal["red", "blue"] = "green") -> str:
+            return color
+
+    with closing(WebApp(list(app.specs.values()), "Tools")) as web:
+        form = web.handle_get("/run/paint").body.decode()
+        assert '<option dir="auto" value="" disabled selected>Choose one</option>' in form
+        assert form.count(" selected>") == 1
