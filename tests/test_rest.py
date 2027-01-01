@@ -208,3 +208,19 @@ def test_a_misspelled_field_gets_a_suggestion_only_when_one_is_close():
     far = client.post("/resize", json={"zzzzzz": 20})
     assert far.status_code == 422
     assert far.json()["detail"][0]["msg"] == "resize() has no parameter with this name"
+
+
+def test_a_non_utf8_body_is_refused_with_a_helpful_422():
+    def greet(name: str = "") -> str:
+        return "Hi " + name
+
+    response = client_for(greet).post(
+        "/greet",
+        content='{"name": "René"}'.encode("cp1252"),
+        headers={"Content-Type": "application/json"},
+    )
+    assert response.status_code == 422
+    detail = response.json()["detail"][0]
+    assert detail["type"] == "json_invalid"
+    assert "UTF-8" in detail["msg"]
+    assert "codec" not in detail["msg"]
