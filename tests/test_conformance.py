@@ -8,7 +8,7 @@ from datetime import date, timedelta
 from decimal import Decimal
 from enum import Enum
 from typing import Annotated, Literal
-from urllib.parse import urlencode
+from urllib.parse import quote, urlencode
 
 import pytest
 from web_helpers import post_form
@@ -60,7 +60,7 @@ class Everywhere:
     def web(self, fields: list[tuple[str, str]]):
         with closing(WebApp([self.spec], "Tool")) as web:
             body = urlencode(fields).encode()
-            page = post_form(web, f"/run/{self.name}", "application/x-www-form-urlencoded", body)
+            page = post_form(web, f"/run/{quote(self.name)}", "application/x-www-form-urlencoded", body)
             if b'class="field-error"' in page.body:
                 return BLOCKED
             (job,) = web.jobs.values()
@@ -131,6 +131,63 @@ def report_text() -> io.StringIO:
     report = io.StringIO("hello\nworld")
     report.seek(5)
     return report
+
+
+def echo_unusual_names(
+    x: int = 1,
+    _id: str = "a",
+    class_: str = "c",
+    maxWidth: int = 2,
+    größe: str = "g",
+    名前: str = "n",
+) -> dict:
+    return {
+        "x": x,
+        "_id": _id,
+        "class_": class_,
+        "maxWidth": maxWidth,
+        "größe": größe,
+        "名前": 名前,
+    }
+
+
+def _rename(func, name: str):
+    clone = type(func)(func.__code__, func.__globals__, name, func.__defaults__, func.__closure__)
+    clone.__annotations__ = dict(func.__annotations__)
+    return clone
+
+
+UNUSUAL_NAMES = ("größe", "名前", "class_", "_id", "x", "maxWidth")
+UNUSUAL_WORDS = [
+    "--x",
+    "1",
+    "---id",
+    "b",
+    "--class-",
+    "d",
+    "--maxWidth",
+    "3",
+    "--größe",
+    "g2",
+    "--名前",
+    "n2",
+]
+UNUSUAL_FIELDS = [
+    ("x", "1"),
+    ("_id", "b"),
+    ("class_", "d"),
+    ("maxWidth", "3"),
+    ("größe", "g2"),
+    ("名前", "n2"),
+]
+UNUSUAL_ARGS = {
+    "x": 1,
+    "_id": "b",
+    "class_": "d",
+    "maxWidth": 3,
+    "größe": "g2",
+    "名前": "n2",
+}
 
 
 CASES = [
@@ -228,6 +285,10 @@ CASES = [
     ),
     (report_file, [], [], {}, base64.b64encode(b"%PDF-1.4 contents").decode("ascii")),
     (report_text, [], [], {}, "hello\nworld"),
+    *[
+        (_rename(echo_unusual_names, name), UNUSUAL_WORDS, UNUSUAL_FIELDS, UNUSUAL_ARGS, UNUSUAL_ARGS)
+        for name in UNUSUAL_NAMES
+    ],
 ]
 
 
