@@ -400,3 +400,70 @@ def test_recent_runs_are_newest_first_and_disappear_when_evicted(monkeypatch):
             web.handle_post("/run/ping", FORM, b"")
         assert b"Recent runs" not in web.handle_get("/", owner).body
         assert web.handle_get(links[-1]).status == 404
+
+
+def test_many_people_can_use_the_web_form_at_once():
+    import concurrent.futures
+
+    release = threading.Event()
+
+    def quick(tag: str = "") -> str:
+        return f"quick:{tag}"
+
+    def slow(tag: str = "") -> str:
+        release.wait(5)
+        return f"slow:{tag}"
+
+    def copy(file: Path) -> bytes:
+        return file.read_bytes()
+
+    app = App()
+    app(quick)
+    app(slow)
+    app(copy)
+
+    def post(path: str, body: bytes, content_type: str = FORM) -> bytes:
+        request = (
+            f"POST {path} HTTP/1.1\r\nHost: localhost\r\nContent-Type: {content_type}\r\n"
+            f"Content-Length: {len(body)}\r\n\r\n"
+        ).encode() + body
+        answer = raw_request(url, request)
+        deadline = time.monotonic() + 30
+        page = path
+        while time.monotonic() < deadline:
+            place = re.search(rb"\r\nLocation: ([^\r]+)", answer)
+            if not place and b"<h2>Running</h2>" not in answer:
+                break
+            page = place[1].decode() if place else page
+            answer = raw_request(url, f"GET {page} HTTP/1.1\r\nHost: localhost\r\n\r\n".encode())
+        return answer
+
+    def run_one(index: int):
+        tag = f"u{index:02d}"
+        kind = index % 4
+        if kind == 0:
+            answer = post("/run/quick", f"tag={tag}".encode())
+            assert f"quick:{tag}".encode() in answer
+            assert all(f"quick:u{j:02d}".encode() not in answer for j in range(50) if j != index)
+        elif kind == 1:
+            answer = post("/run/slow", f"tag={tag}".encode())
+            assert f"slow:{tag}".encode() in answer
+            assert all(f"slow:u{j:02d}".encode() not in answer for j in range(50) if j != index)
+        elif kind == 2:
+            content_type, body = upload(f"{tag}.txt", tag.encode())
+            answer = post("/run/copy", body, content_type)
+            link = re.search(rb'href="([^"]*/download/[^"]+)"', answer)
+            assert link, answer[:400]
+            downloaded = raw_request(url, f"GET {link[1].decode()} HTTP/1.1\r\nHost: localhost\r\n\r\n".encode())
+            assert downloaded.rsplit(b"\r\n\r\n", 1)[1] == tag.encode()
+        else:
+            answer = post("/run/quick", f"tag={tag}".encode())
+            assert f"quick:{tag}".encode() in answer
+        return index
+
+    with app.serve(web=True, port=0, max_runs=60) as running:
+        url = running.url
+        with concurrent.futures.ThreadPoolExecutor(max_workers=50) as pool:
+            futures = [pool.submit(run_one, i) for i in range(50)]
+            release.set()
+            assert sorted(f.result() for f in futures) == list(range(50))

@@ -627,6 +627,7 @@ def not_found(root: str = "") -> Response:
 class FormServer(ThreadingHTTPServer):
     allow_reuse_address = sys.platform != "win32"
     daemon_threads = True
+    request_queue_size = 128
 
 
 def make_handler(app: WebApp) -> type[BaseHTTPRequestHandler]:
