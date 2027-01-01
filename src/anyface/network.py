@@ -24,7 +24,27 @@ def local_url(host: str, port: int) -> str:
 
 
 def dial_host(host: str) -> str:
-    return "127.0.0.1" if host in ("", "0.0.0.0", "::") else host  # noqa: S104
+    return "127.0.0.1" if is_wildcard(host) else host
+
+
+def is_wildcard(host: str) -> bool:
+    return host in ("", "0.0.0.0", "::")  # noqa: S104
+
+
+def lan_ip() -> str | None:
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+            probe.connect(("192.0.2.1", 9))
+            return str(probe.getsockname()[0])
+    except OSError:
+        return None
+
+
+def other_devices_note(host: str, port: int) -> str:
+    if not is_wildcard(host):
+        return ""
+    ip = lan_ip()
+    return f"  (other devices: http://{ip}:{port})" if ip else ""
 
 
 def display_host(host: str) -> str:

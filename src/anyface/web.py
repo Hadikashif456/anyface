@@ -27,7 +27,7 @@ from urllib.parse import quote, unquote
 from anyface.commands import cli_command, curl_command
 from anyface.execution import Run, Runner, TooManyRuns
 from anyface.forms import FormState, read_inputs, render_inputs, title_case
-from anyface.network import check_port_free, display_host, local_url, port_message, proxy_note
+from anyface.network import check_port_free, display_host, local_url, other_devices_note, port_message, proxy_note
 from anyface.options import DEFAULT_MAX_UPLOAD_MB, MEGABYTE, ServerOptions, clean_root_path
 from anyface.output import buffer_contents, guess_suffix, to_line
 from anyface.params import Param
@@ -745,7 +745,8 @@ def serve_web(specs: list[FunctionSpec], title: str, options: ServerOptions) -> 
     warn_if_public(options.host, "web form", protected=options.token is not None)
     port = server.server_address[1]
     print(
-        f"anyface: web form running at http://{display_host(options.host)}:{port}  (Ctrl+C to stop)"
+        f"anyface: web form running at {local_url(options.host, port)}"
+        f"{other_devices_note(options.host, port)}  (Ctrl+C to stop)"
         f"{proxy_note(app.root)}",
         flush=True,
     )
@@ -774,7 +775,7 @@ def start_web(specs: list[FunctionSpec], title: str, options: ServerOptions) -> 
     url = local_url(options.host, server.server_address[1])
     thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.1}, daemon=True)
     thread.start()
-    print(f"anyface: web form running at {url}")
+    print(f"anyface: web form running at {url}{other_devices_note(options.host, server.server_address[1])}")
 
     def stop() -> None:
         server.shutdown()

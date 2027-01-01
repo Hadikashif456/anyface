@@ -14,7 +14,7 @@ from urllib.parse import quote
 from anyface.convert import read_json
 from anyface.errors import ConversionError, Key
 from anyface.execution import Run, Runner, TooManyRuns, public_error
-from anyface.network import check_port_free, display_host, local_url, proxy_note
+from anyface.network import check_port_free, local_url, other_devices_note, proxy_note
 from anyface.options import DEFAULT_MAX_UPLOAD_MB, MEGABYTE, ServerOptions, clean_root_path
 from anyface.output import buffer_contents, guess_suffix, to_json, to_jsonable
 from anyface.params import Param
@@ -531,7 +531,8 @@ def serve_api(specs: list[FunctionSpec], title: str, options: ServerOptions) -> 
     warn_if_public(options.host, "REST API", protected=options.token is not None)
     root = clean_root_path(options.root_path)
     print(
-        f"anyface: REST API running at http://{display_host(options.host)}:{options.port}"
+        f"anyface: REST API running at {local_url(options.host, options.port)}"
+        f"{other_devices_note(options.host, options.port)}"
         f"  (docs at /docs, Ctrl+C to stop){proxy_note(root)}",
         flush=True,
     )
@@ -545,7 +546,8 @@ def start_api(specs: list[FunctionSpec], title: str, options: ServerOptions) -> 
     warn_if_public(options.host, "REST API", protected=options.token is not None)
     url = local_url(options.host, sock.getsockname()[1])
     running = start_uvicorn(app, options.host, sock, url)
-    print(f"anyface: REST API running at {url}  (docs at /docs)")
+    note = other_devices_note(options.host, sock.getsockname()[1])
+    print(f"anyface: REST API running at {url}{note}  (docs at /docs)")
     return running
 
 
