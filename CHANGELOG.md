@@ -23,6 +23,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - Arabic, Hebrew, Persian and other right-to-left text is shown in the right direction in the web form.
 - Result tables in the web form say how many rows they have.
 - Date and date-time fields in the web form have buttons to fill in the local date or current date and time.
+- A Reset button restores a changed web form field to its default without clearing the other fields.
 - The web form shows upload progress for files totaling at least 1 MiB and keeps the form if the upload fails.
 - The web form shows the size of a returned picture in pixels.
 - Error messages in the web form have a Copy button.

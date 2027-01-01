@@ -271,6 +271,19 @@ def test_input_details_shape_the_control_and_secrets_never_come_back():
         assert 'name="notes" autofocus' not in page
 
 
+def test_rejected_form_keeps_the_original_default_without_exposing_secrets():
+    def publish(number: int, title: str = 'A & "B"', key: Annotated[str, Input(secret=True)] = "private"):
+        return title
+
+    with closing(web_app(publish)) as web:
+        page = post_form(web, "/run/publish", FORM, b"number=bad&title=edited&key=hidden-key").body.decode()
+
+    assert 'value="edited"' in page
+    assert 'data-default="A &amp; &quot;B&quot;"' in page
+    assert 'aria-label="Reset Title to default"' in page
+    assert "private" not in page and "hidden-key" not in page
+
+
 def test_a_rejected_submission_keeps_focus_on_the_first_invalid_field():
     def double(number: int) -> int:
         return number * 2

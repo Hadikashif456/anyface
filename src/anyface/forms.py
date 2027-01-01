@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import re
 from dataclasses import dataclass, field, replace
 from html import escape
@@ -220,6 +221,19 @@ def shown_field(item: Param, owner: Param) -> Param:
     return replace(item, default=default)
 
 
+def reset_button(param: Param, label: str) -> str:
+    if param.required or param.has_secret or param.takes_files:
+        return ""
+    if is_checklist(param):
+        value = json.dumps([choice_label(item) for item in param.default or ()])
+    else:
+        value = current_text(param, FormState())
+    return (
+        f'<button type="button" data-default="{escape(value)}" '
+        f'aria-label="Reset {label} to default" hidden>Reset</button>'
+    )
+
+
 def render_field(param: Param, label: str, state: FormState) -> str:
     error = state.errors.get(param.name)
     name = escape(param.name)
@@ -233,11 +247,12 @@ def render_field(param: Param, label: str, state: FormState) -> str:
     extra = f' aria-describedby="{" ".join(described)}"' if described else ""
     extra += ' aria-invalid="true"' if error else ""
 
+    field_end = f"{reset_button(param, label)}{error_html}</div>"
     if is_checklist(param):
         control = render_checklist(param, state, param.name == state.focus, label)
         return (
             f'<div class="field" role="group" aria-labelledby="{name}-label"{extra}>'
-            f'<span class="field-label" id="{name}-label">{label}{marker}</span>{help_html}{control}{error_html}</div>'
+            f'<span class="field-label" id="{name}-label">{label}{marker}</span>{help_html}{control}{field_end}'
         )
     extra += " autofocus" if param.name == state.focus else ""
     if param.kind == "bool" and not param.optional:
@@ -246,13 +261,10 @@ def render_field(param: Param, label: str, state: FormState) -> str:
         control = f'<input dir="auto" type="checkbox" id="{name}" name="{name}"{extra}{checked_attr}>'
         return (
             f'<div class="field checkbox"><label dir="auto" for="{name}">{control} {label}</label>'
-            f"{help_html}{error_html}</div>"
+            f"{help_html}{field_end}"
         )
     control = render_control(param, current_text(param, state), extra)
-    return (
-        f'<div class="field"><label dir="auto" for="{name}">{label}{marker}</label>'
-        f"{help_html}{control}{error_html}</div>"
-    )
+    return f'<div class="field"><label dir="auto" for="{name}">{label}{marker}</label>{help_html}{control}{field_end}'
 
 
 def render_checklist(param: Param, state: FormState, focused: bool, field_label: str) -> str:
