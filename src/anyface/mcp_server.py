@@ -52,7 +52,7 @@ def create_mcp(
         server.add_tool(
             make_tool(spec, shared, access),
             name=spec.name,
-            description=spec.description or spec.name,
+            description=spec.description_with_examples or spec.name,
             annotations=tool_annotations(spec),
         )
     return server

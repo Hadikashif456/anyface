@@ -206,7 +206,7 @@ def add_route(
         name=spec.name,
         operation_id=spec.name,
         summary=spec.summary or None,
-        description=spec.description or None,
+        description=spec.description_with_examples or None,
         dependencies=dependencies,
         response_model=None,
         responses=describe_responses(spec, bool(dependencies)),
