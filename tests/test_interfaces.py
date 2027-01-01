@@ -57,6 +57,47 @@ def test_cli_subcommands_options_and_output(capsys, tmp_path):
     assert '"lines": 2' in capsys.readouterr().out
 
 
+def test_cli_errors_in_a_command_show_that_commands_usage(capsys):
+    app = App()
+
+    @app
+    def scale(size: int = 1) -> int:
+        return size
+
+    @app
+    def rotate(degrees: int = 90) -> int:
+        return degrees
+
+    with pytest.raises(SystemExit) as error:
+        app.run(["scale", "--sise", "3"], prog="tools.py")
+    assert error.value.code == 2
+    assert capsys.readouterr().err == (
+        "usage: tools.py scale [-h] [--size SIZE]\ntools.py scale: error: unrecognized arguments: --sise 3\n"
+    )
+
+    with pytest.raises(SystemExit) as error:
+        app.run(["scale", "--size", "wide"], prog="tools.py")
+    assert error.value.code == 2
+    assert capsys.readouterr().err == (
+        "usage: tools.py scale [-h] [--size SIZE]\ntools.py scale: error: --size: 'wide' is not a whole number\n"
+    )
+
+
+def test_cli_errors_with_one_function_still_show_the_program_usage(capsys):
+    app = App()
+
+    @app
+    def scale(size: int = 1) -> int:
+        return size
+
+    with pytest.raises(SystemExit) as error:
+        app.run(["--sise", "3"], prog="tools.py")
+    assert error.value.code == 2
+    assert capsys.readouterr().err == (
+        "usage: tools.py [-h] [--size SIZE]\ntools.py: error: unrecognized arguments: --sise 3\n"
+    )
+
+
 def test_cli_help_displays_docstring_examples(capsys):
     app = App()
 

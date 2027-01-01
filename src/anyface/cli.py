@@ -38,6 +38,7 @@ class Parser(argparse.ArgumentParser):
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         self._negative_number_matcher = STARTS_WITH_MINUS
+        self.command_parsers: dict[str, argparse.ArgumentParser] = {}
 
     def _print_message(self, message: str, file: Any = None) -> None:
         try:
@@ -59,12 +60,21 @@ def run_cli(specs: list[FunctionSpec], argv: Sequence[str], prog: str) -> Any:
         parser = build_parser(specs, prog)
     except ClashingOptions as error:
         raise SystemExit(f"anyface: {error}") from None
-    args = parser.parse_args(argv)
-    spec = specs[0] if len(specs) == 1 else next(s for s in specs if s.cli_name == getattr(args, COMMAND_DEST))
+    if len(specs) == 1:
+        args = parser.parse_args(argv)
+        spec = specs[0]
+        command_parser: argparse.ArgumentParser = parser
+    else:
+        args, extras = parser.parse_known_args(argv)
+        command = getattr(args, COMMAND_DEST)
+        spec = next(s for s in specs if s.cli_name == command)
+        command_parser = parser.command_parsers[command]
+        if extras:
+            command_parser.error(f"unrecognized arguments: {' '.join(extras)}")
     values, errors = read_values(spec, args)
     if errors:
         positional = positional_names(spec.params)
-        parser.error("; ".join(format_error(spec, error, positional) for error in errors))
+        command_parser.error("; ".join(format_error(spec, error, positional) for error in errors))
     if spec.streams:
         return stream_to_stdout(spec, values)
 
@@ -247,7 +257,7 @@ def progress_reporter(spec: FunctionSpec) -> Iterator[Progress | None]:
             print(file=sys.stderr)
 
 
-def build_parser(specs: list[FunctionSpec], prog: str) -> argparse.ArgumentParser:
+def build_parser(specs: list[FunctionSpec], prog: str) -> Parser:
     formatter = argparse.RawDescriptionHelpFormatter
     if len(specs) == 1:
         parser = Parser(
@@ -270,6 +280,7 @@ def build_parser(specs: list[FunctionSpec], prog: str) -> argparse.ArgumentParse
             formatter_class=formatter,
         )
         add_all(command, spec)
+        parser.command_parsers[spec.cli_name] = command
     return parser
 
 
