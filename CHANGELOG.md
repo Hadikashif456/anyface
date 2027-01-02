@@ -57,6 +57,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - Shell completion offers `--version` when the app has a version.
 
 ### Fixed
+- The message about a skipped function names the function once.
 - Large web uploads reach the right address even when a parameter is named `action`.
 - The web form answers many people at the same moment instead of letting some connections time out.
 - A wide result table in the web form can be scrolled with the keyboard.

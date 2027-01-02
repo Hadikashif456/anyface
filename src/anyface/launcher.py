@@ -80,7 +80,8 @@ def run_target(argv: list[str]) -> Any:
             try:
                 app(func)
             except (UnsupportedTypeError, ValueError) as error:
-                print(f"anyface: skipping {func.__name__}(): {error}", file=sys.stderr)
+                reason = str(error).removeprefix(f"{func.__name__}()").lstrip(": ")
+                print(f"anyface: skipping {func.__name__}(): {reason}", file=sys.stderr)
         if not app.specs:
             raise SystemExit(f"anyface: no usable functions found in '{source}'.")
 
