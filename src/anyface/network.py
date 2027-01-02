@@ -1,11 +1,23 @@
 from __future__ import annotations
 
+import errno
 import socket
 import sys
 
 
 def port_message(port: int, error: OSError) -> str:
     return f"anyface: can't use port {port} ({error.strerror}). Pick another one with --port."
+
+
+def bind_message(host: str, port: int, error: OSError) -> str:
+    if isinstance(error, socket.gaierror):
+        return f"anyface: can't find the host {host!r} ({error.strerror}). Check the address given with --host."
+    if error.errno in (errno.EADDRNOTAVAIL, 10049):  # 10049 is the Windows code for the same error
+        return (
+            f"anyface: the host {host!r} is not an address of this computer ({error.strerror}). "
+            "Pick another one with --host, such as 127.0.0.1 for this computer only or 0.0.0.0 for other devices too."
+        )
+    return port_message(port, error)
 
 
 def check_port_free(host: str, port: int) -> None:
@@ -16,7 +28,7 @@ def check_port_free(host: str, port: int) -> None:
                 probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
             probe.bind((host, port))
     except OSError as error:
-        raise SystemExit(port_message(port, error)) from None
+        raise SystemExit(bind_message(host, port, error)) from None
 
 
 def local_url(host: str, port: int) -> str:
