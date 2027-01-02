@@ -5,7 +5,7 @@ import dataclasses
 import io
 import math
 import re
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Collection, Mapping
 from html import escape
 from pathlib import Path
 from typing import Any
@@ -41,6 +41,8 @@ def result_parts(result: Any, link: Linker) -> str:
     if isinstance(result, (list, tuple)) and any(is_file_result(item) for item in result):
         return "".join(file_block(item, link) if is_file_result(item) else text_block(item) for item in result)
     if isinstance(result, dict):
+        if rows := named_rows(result):
+            return table_result(rows, link, "result.csv", original=result)
         tables = {
             key: rows
             for key, item in result.items()
@@ -69,12 +71,15 @@ def result_parts(result: Any, link: Linker) -> str:
     return table_result(rows, link, "result.csv") if rows is not None else text_block(result)
 
 
-def table_result(rows: list[dict[Any, Any]], link: Linker, filename: str) -> str:
+def table_result(
+    rows: list[dict[Any, Any]], link: Linker, filename: str, original: dict[Any, Any] | None = None
+) -> str:
     contents = table_csv(rows)
     address, name = link(contents, filename)
     label = f"Download CSV ({size_text(len(contents))})"
     download = f'<p class="table-note" dir="auto"><a href="{escape(address)}" download="{escape(name)}">{label}</a></p>'
-    return f"{table_block(rows)}{download}<details><summary>JSON</summary>{text_block(rows)}</details>"
+    details = text_block(rows if original is None else original)
+    return f"{table_block(rows)}{download}<details><summary>JSON</summary>{details}</details>"
 
 
 def file_block(result: Path | bytes | io.BytesIO, link: Linker, filename: str | None = None) -> str:
@@ -107,18 +112,32 @@ def size_text(size: int) -> str:
     return f"{amount:.1f}".removesuffix(".0") + " TB"
 
 
+def matching_rows(rows: Collection[Any]) -> bool:
+    first = next(iter(rows), None)
+    if not isinstance(first, dict) or not first:
+        return False
+    return all(isinstance(row, dict) and row.keys() == first.keys() for row in rows)
+
+
+def named_rows(result: dict[Any, Any]) -> list[dict[Any, Any]] | None:
+    if not matching_rows(result.values()):
+        return None
+    columns = {key_text(key) for key in next(iter(result.values()))}
+    heading = "key"
+    number = 2
+    while heading in columns:
+        heading = f"key_{number}"
+        number += 1
+    return [{heading: key_text(name), **row} for name, row in result.items()]
+
+
 def table_rows(result: Any) -> list[dict[Any, Any]] | None:
     rows = frame_rows(result)
     rows = result if rows is None else rows
     if not isinstance(rows, (list, tuple)) or has_fields(rows):
         return None
     rows = [to_jsonable(row) if has_fields(row) else row for row in rows]
-    if not rows or not all(isinstance(row, dict) for row in rows):
-        return None
-    keys = list(rows[0])
-    if not keys or any(set(row) != set(keys) for row in rows):
-        return None
-    return rows
+    return rows if matching_rows(rows) else None
 
 
 def has_fields(value: Any) -> bool:

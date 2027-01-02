@@ -674,6 +674,42 @@ def test_web_dict_tables_have_headings_and_separate_downloads(extra):
             assert files["notes.txt"] == b"hello"
 
 
+def test_web_dict_of_dicts_keeps_row_names_in_the_table_and_csv():
+    app = App()
+    fruit = {"apple": {"price": 2, "stock": 10}, "pear": {"stock": 4, "price": 3}}
+
+    @app
+    def prices() -> dict:
+        return fruit
+
+    with closing(WebApp(list(app.specs.values()), "Shop")) as web:
+        page = post_form(web, "/run/prices", "application/x-www-form-urlencoded", b"").body.decode()
+        assert '<th scope="col" dir="auto">key</th>' in page
+        assert '<tr><td dir="auto">apple</td>' in page
+        assert '<tr><td dir="auto">pear</td>' in page
+        assert f"<summary>JSON</summary>{text_block(fruit)}" in page
+        url = re.search(r'href="(/download/[^"]+)" download="result.csv"', page)[1]
+        data = web.handle_get(url).file.read_bytes().decode("utf-8-sig")
+        assert data.splitlines() == ["key,price,stock", "apple,2,10", "pear,3,4"]
+
+
+def test_web_row_name_does_not_overwrite_existing_columns():
+    files = {}
+
+    def link(contents, name):
+        files[name] = contents
+        return "/download/result", name
+
+    result = {"=apple": {"key": "A", "key_2": None}}
+    result_parts(result, link)
+    assert files["result.csv"].decode("utf-8-sig").splitlines() == ["key_3,key,key_2", "'=apple,A,"]
+
+
+@pytest.mark.parametrize("result", [{"a": {"x": 1}, "b": {"y": 2}}, {"a": {}, "b": {}}])
+def test_web_dict_without_matching_columns_stays_json(result):
+    assert result_parts(result, lambda *_: pytest.fail("unexpected download")) == text_block(result)
+
+
 def test_web_dict_tables_only_split_the_first_level():
     result = {"count": 1, "nested": {"rows": [{"id": 1}]}}
     assert result_parts(result, lambda *_: pytest.fail("unexpected download")) == text_block(result)

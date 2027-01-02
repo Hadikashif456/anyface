@@ -5,6 +5,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ## [Unreleased]
 
 ### Added
+- The web form shows dictionaries of matching dictionaries as a table with row names in the first column and in the CSV download.
 - JSON results in the web form have colors for names, text and numbers.
 - `App(description=...)` shows a text on the start page of the web form and in the API docs.
 - Web addresses in descriptions and help texts are links in the web form.
