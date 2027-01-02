@@ -13,6 +13,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - With `--web --api`, the web form links to the API docs.
 - The web form asks search engines not to list it.
 - A function can be called by its Python name on the command line, so `add_images` works as well as `add-images`.
+- `--mcp` without `--http` says so when `--host` or `--port` has no effect.
 - A misspelled field in the REST API or MCP gets a suggestion, such as `did you mean 'width'?`
 - The terminal shows a progress bar when the total is known.
 - `App(version=...)` is the version that MCP clients see.

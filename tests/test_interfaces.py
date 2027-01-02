@@ -202,6 +202,46 @@ def test_cli_suggests_the_closest_server_option(capsys):
     assert "Did you mean" not in capsys.readouterr().err
 
 
+def test_mcp_stdio_warns_when_port_or_host_has_no_effect(capsys):
+    from anyface.app import parse_server_options
+
+    parse_server_options(["--mcp", "--port", "9000"], "tools.py")
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "--port" in captured.err
+    assert "--http" in captured.err
+
+    parse_server_options(["--mcp", "--host", "0.0.0.0"], "tools.py")
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "--host" in captured.err
+    assert "--http" in captured.err
+
+
+def test_an_unused_option_is_not_mentioned_next_to_an_error(capsys):
+    from anyface.app import parse_server_options
+
+    with pytest.raises(SystemExit):
+        parse_server_options(["--mcp", "--port", "9000", "--open"], "tools.py")
+    captured = capsys.readouterr()
+    assert "--open works with" in captured.err
+    assert "--port has no effect" not in captured.err
+
+
+def test_effective_server_options_print_nothing(capsys):
+    from anyface.app import parse_server_options
+
+    for argv in (
+        ["--mcp"],
+        ["--mcp", "--http", "--port", "9000"],
+        ["--web", "--port", "9000", "--host", "0.0.0.0"],
+    ):
+        parse_server_options(argv, "tools.py")
+        captured = capsys.readouterr()
+        assert captured.out == ""
+        assert captured.err == ""
+
+
 def test_cli_help_displays_docstring_examples(capsys):
     app = App()
 
